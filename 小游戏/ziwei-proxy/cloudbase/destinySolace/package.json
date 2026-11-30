@@ -1,6 +1,9 @@
 {
   "name": "destiny-solace-cloudbase",
-  "version": "3.0.0",
+  "version": "3.2.0",
   "private": true,
-  "main": "index.js"
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.2.1"
+  }
 }

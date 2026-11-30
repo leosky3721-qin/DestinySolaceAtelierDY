@@ -40,9 +40,31 @@ const state = {
   chatDraft: '',
   activeField: null,
   quickChat: DATA.QUICK_CHAT.slice(),
+  playerId: '',
+  sessionId: null,
   quiz: { index: 0, answers: [], result: null, error: '', loading: false },
   pageCount: 1
 };
+
+function getPlayerId() {
+  if (state.playerId) return state.playerId;
+  let id = '';
+  try {
+    id = tt.getStorageSync('destiny_player_id');
+  } catch (e) {
+    id = '';
+  }
+  if (!id || !/^[A-Za-z0-9_-]{8,64}$/.test(String(id))) {
+    id = 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+    try {
+      tt.setStorageSync('destiny_player_id', id);
+    } catch (e) {
+      // 存储不可用时只在本局有效
+    }
+  }
+  state.playerId = id;
+  return id;
+}
 
 // ---------- 基础绘制 ----------
 let hits = [];
@@ -339,6 +361,7 @@ function drawLobby() {
         state.messages.push({ role: 'assistant', content: DATA.LOBBY_GREETING });
       }
       draw();
+      loadChatHistory();
     }
   );
   drawEntry('测测性格', '12 道小题，看看你的国风人格类型', 'ziwei', entryY + 100, function () {
@@ -405,6 +428,19 @@ function drawEntry(title, desc, kind, y, onTap) {
 // ---------- 页面：聊天 ----------
 function bubbleLines(content, isMe) {
   return wrap(content, VW * 0.68, 13.5);
+}
+
+function loadChatHistory() {
+  const playerId = getPlayerId();
+  apiPost('/api/chat/history', { playerId: playerId }, function (err, d) {
+    if (err || !d || !d.ok || !d.messages || !d.messages.length) return;
+    if (state.screen !== 'chat') return;
+    state.sessionId = d.sessionId || null;
+    state.messages = d.messages.map(function (m) {
+      return { role: m.role, content: m.content };
+    });
+    draw();
+  });
 }
 
 function drawChat() {
@@ -573,16 +609,27 @@ function sendChat(textValue) {
     })
     .slice(-8);
 
-  apiPost('/api/chat', { messages: history }, function (err, d) {
-    state.busy = false;
-    if (err) {
-      // 不让原始网络错误出现在聊天里，用店主口吻兜底
-      state.messages.push({ role: 'assistant', content: offlineReply(content) });
-    } else {
-      state.messages.push({ role: 'assistant', content: d.reply });
+  apiPost(
+    '/api/chat',
+    {
+      playerId: getPlayerId(),
+      sessionId: state.sessionId,
+      message: content,
+      // 数据库不可用时，服务端仍可用这份最近上下文
+      messages: history
+    },
+    function (err, d) {
+      state.busy = false;
+      if (err || !d || !d.ok || !d.reply) {
+        // 不让原始网络错误出现在聊天里，用店主口吻兜底
+        state.messages.push({ role: 'assistant', content: offlineReply(content) });
+      } else {
+        if (d.sessionId) state.sessionId = d.sessionId;
+        state.messages.push({ role: 'assistant', content: d.reply });
+      }
+      draw();
     }
-    draw();
-  });
+  );
 }
 
 // ---------- 页面：性格问卷 ----------

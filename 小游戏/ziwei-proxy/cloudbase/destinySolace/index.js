@@ -12,6 +12,16 @@
  *   MOCK_LLM       1=强制离线话术；0/空=有 Key 就走真实模型
  */
 
+// 云开发文档型数据库（MongoDB 兼容）。云函数内用当前环境初始化，不需要额外密钥。
+let db = null;
+try {
+  const cloudbase = require('@cloudbase/node-sdk');
+  const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV });
+  db = app.database();
+} catch (e) {
+  console.error('[db] init failed:', e && e.message);
+}
+
 const DIMENSIONS = [
   { key: 'EI', left: 'E', leftName: '外放', right: 'I', rightName: '内敛' },
   { key: 'SN', left: 'S', leftName: '实感', right: 'N', rightName: '直觉' },
@@ -137,6 +147,66 @@ function sanitizeMessages(input) {
     });
 }
 
+// ---------- 聊天记忆（云开发文档库） ----------
+function cleanPlayerId(value) {
+  const id = String(value || '').trim();
+  return /^[A-Za-z0-9_-]{8,64}$/.test(id) ? id : '';
+}
+
+async function findSession(playerId) {
+  const r = await db.collection('destiny_sessions').where({ playerId: playerId }).limit(1).get();
+  return r.data && r.data.length ? r.data[0] : null;
+}
+
+async function ensureSession(playerId) {
+  const existing = await findSession(playerId);
+  if (existing) return existing;
+  const now = Date.now();
+  const add = await db.collection('destiny_sessions').add({
+    playerId: playerId,
+    createdAt: now,
+    updatedAt: now,
+    lastMessage: '',
+    messageCount: 0
+  });
+  return { _id: add.id || add._id, playerId: playerId };
+}
+
+async function appendMessage(playerId, sessionId, role, content) {
+  await db.collection('destiny_messages').add({
+    playerId: playerId,
+    sessionId: sessionId,
+    role: role,
+    content: String(content || '').slice(0, 1000),
+    createdAt: Date.now()
+  });
+}
+
+async function recentMessages(sessionId, limit) {
+  const r = await db
+    .collection('destiny_messages')
+    .where({ sessionId: sessionId })
+    .orderBy('createdAt', 'desc')
+    .limit(limit)
+    .get();
+  return (r.data || [])
+    .slice()
+    .reverse()
+    .map(function (m) {
+      return { role: m.role, content: m.content };
+    });
+}
+
+async function touchSession(sessionId, content) {
+  await db
+    .collection('destiny_sessions')
+    .doc(sessionId)
+    .update({
+      updatedAt: Date.now(),
+      lastMessage: String(content || '').slice(0, 80)
+    });
+}
+
 function scoreAnswers(answers) {
   const counts = DIMENSIONS.map(function () {
     return { left: 0, right: 0 };
@@ -237,14 +307,81 @@ function mockPersonality(profile) {
 }
 
 async function handleChat(body) {
-  const messages = sanitizeMessages(body.messages);
+  const playerId = cleanPlayerId(body.playerId);
+  const directMessages = sanitizeMessages(body.messages);
+  const messageText = String(body.message || '').trim().slice(0, 600);
+
+  let session = null;
+  let history = [];
+  if (db && playerId) {
+    try {
+      session = await ensureSession(playerId);
+      if (messageText) await appendMessage(playerId, session._id, 'user', messageText);
+      history = await recentMessages(session._id, 8);
+    } catch (e) {
+      console.error('[chat] persist failed:', e && e.message);
+      session = null;
+      history = [];
+    }
+  }
+
+  let messages = history.length ? history : directMessages;
+  if (!messages.length && messageText) messages = [{ role: 'user', content: messageText }];
   if (!messages.length) return reply(200, { ok: false, error: '消息为空' });
 
   const msg = [{ role: 'system', content: CHAT_SYSTEM }].concat(messages);
-  const text = MOCK_LLM
-    ? mockChat(messages)
-    : await chatWithGlm(msg, 500, 0.75);
-  return reply(200, { ok: true, reply: text, waiver: WAIVER });
+  const text = MOCK_LLM ? mockChat(messages) : await chatWithGlm(msg, 500, 0.75);
+
+  if (db && session) {
+    try {
+      await appendMessage(playerId, session._id, 'assistant', text);
+      await touchSession(session._id, text);
+    } catch (e) {
+      console.error('[chat] save reply failed:', e && e.message);
+    }
+  }
+
+  return reply(200, {
+    ok: true,
+    reply: text,
+    sessionId: session ? session._id : null,
+    persistent: !!session,
+    waiver: WAIVER
+  });
+}
+
+async function handleHistory(body) {
+  const playerId = cleanPlayerId(body.playerId);
+  if (!db || !playerId) {
+    return reply(200, { ok: true, messages: [], sessionId: null, persistent: false });
+  }
+  try {
+    const session = await findSession(playerId);
+    if (!session) {
+      return reply(200, { ok: true, messages: [], sessionId: null, persistent: true });
+    }
+    const r = await db
+      .collection('destiny_messages')
+      .where({ sessionId: session._id })
+      .orderBy('createdAt', 'desc')
+      .limit(30)
+      .get();
+    const messages = (r.data || [])
+      .slice()
+      .reverse()
+      .map(function (m) {
+        return { role: m.role, content: m.content };
+      });
+    return reply(200, {
+      ok: true,
+      sessionId: session._id,
+      messages: messages,
+      persistent: true
+    });
+  } catch (e) {
+    console.error('[chat] history failed:', e && e.message);
+    return reply(200, { ok: true, messages: [], sessionId: null, persistent: false });
+  }
 }
 
 async function handlePersonality(body) {
@@ -319,8 +456,12 @@ exports.main = async function (event) {
         llm: MOCK_LLM ? 'mock' : 'direct-rest',
         model: MOCK_LLM ? 'mock' : ZHIPU_MODEL,
         runtime: 'cloudbase-node20',
+        db: db ? 'cloudbase-nosql' : 'disabled',
         time: new Date().toISOString()
       });
+    }
+    if (method === 'POST' && (path === '/api/chat/history' || path === '/chat/history')) {
+      return await handleHistory(body);
     }
     if (method === 'POST' && (path === '/api/chat' || path === '/chat')) {
       return await handleChat(body);
