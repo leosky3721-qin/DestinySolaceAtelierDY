@@ -1,8 +1,11 @@
 // 客户端连接配置（只放接口地址，绝不放任何 Key / 模型参数）
-// 模型调用是服务端 OpenAI 兼容 REST；密钥、模型名、上游地址都存在云端代理的环境变量里。
-// 开发：本机代理 http://127.0.0.1:8787（开发者工具需关闭域名校验）
-// 上线：把 API_BASE 改成云端已备案的 https 域名，并在抖音开放平台加入 request 合法域名
+// 服务已托管在微信云开发 CloudBase：
+//   环境 cloud1-d3guba7ag24a7cf2d（ap-shanghai）
+//   云函数 destinySolaceWeb + HTTP 路由 /destiny
+// Key 在云函数环境变量里，客户端只拿到这个 https 地址。
+// 上线前需在抖音开放平台把该域名加入 request 合法域名。
 module.exports = {
-  API_BASE: 'http://127.0.0.1:8787',
+  API_BASE:
+    'https://cloud1-d3guba7ag24a7cf2d-1527593145.ap-shanghai.app.tcloudbase.com/destiny',
   TIMEOUT: 25000
 };

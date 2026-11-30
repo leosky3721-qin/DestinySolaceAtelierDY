@@ -1,95 +1,136 @@
-// 《命运解忧馆》服务端代理
-// 职责：① 持有智谱 API Key，替小游戏做 OpenAI 兼容 REST 转发；② 进程内调用紫微星盘工具（MCP 适配器）。
-// 参考 D:\PlugMCP：REST 直连 + 进程内 MCP 适配器，不再 spawn 本地 MCP 进程。
-// Key 只存在于本进程环境变量或同目录 .env.local，绝不下发给客户端。
-//
-// 启动：node proxy.js   或   npm start
-// 依赖：Node 18+（使用内置 fetch）、iztro
+// 《命运解忧馆》云端服务（Node 20 / 无第三方依赖）
+// 职责：① 持有智谱 API Key，做 OpenAI 兼容 REST 转发；② 校验问卷答案并计算 MBTI 式四维类型；
+//       ③ 星盘只作为内部意象素材进入 Prompt，对外只返回类型名、四维倾向与性格描述。
+// 部署：FunctionWeb / 任意 Node 20 托管；Key、模型、上游地址全部走环境变量。
+// 本地联调可选：node proxy.js（无 Key 时自动使用离线话术）。
 
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ZhipuClient } from './zhipu-client.js';
-import { callTool as callZiweiTool, listTools as listZiweiTools } from './mcp-ziwei-server.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// ---------- 环境变量 ----------
 function loadEnvFile(file) {
   if (!fs.existsSync(file)) return;
-  const text = fs.readFileSync(file, 'utf8');
-  text.split(/\r?\n/).forEach(function (line) {
-    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (!m) return;
-    if (process.env[m[1]]) return;
-    process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
-  });
+  fs.readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .forEach(function (line) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (!m || process.env[m[1]]) return;
+      process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    });
 }
 loadEnvFile(path.join(__dirname, '.env.local'));
 
-const PORT = Number(process.env.PORT || 8787);
+const PORT = Number(process.env.PORT || 8000);
 const ZHIPU_KEY = process.env.ZHIPU_API_KEY || '';
 const ZHIPU_MODEL = process.env.ZHIPU_MODEL || 'glm-4-flash';
 const ZHIPU_BASE = process.env.ZHIPU_BASE || 'https://open.bigmodel.cn/api/paas/v4';
-// 未配置 Key 时可用 MOCK_LLM=1 走本地兜底话术，仅用于联调链路，不代表真实模型效果
-const MOCK_LLM = process.env.MOCK_LLM === '1';
+// 云端没有配置 Key 时自动走离线话术，保证服务可用；配置 Key 后自动切真实模型。
+const MOCK_LLM = process.env.MOCK_LLM === '1' || !ZHIPU_KEY;
 
-if (!ZHIPU_KEY && !MOCK_LLM) {
-  console.error('[proxy] 缺少 ZHIPU_API_KEY，请在 .env.local 中配置（参考 .env.example）后重启');
-  process.exit(1);
-}
-
-// ---------- LLM（REST 直连）与 MCP（进程内适配器） ----------
-// 参考 D:\PlugMCP：不再 spawn 本地 MCP 进程，工具注册表直接 import 调用；
-// 智谱只走 OpenAI 兼容 REST，Key / 模型 / 地址全部来自服务端环境变量。
 const llm = new ZhipuClient({
   apiKey: ZHIPU_KEY,
   model: ZHIPU_MODEL,
   baseUrl: ZHIPU_BASE
 });
-const MCP_TOOLS = listZiweiTools();
 
-// ---------- 智谱对话 ----------
-function mockReply(messages) {
-  const last = messages.filter((m) => m.role === 'user').pop();
-  const content = last ? String(last.content || '') : '';
-  const m = content.match(/【星盘意象数据】\n([\s\S]*?)\n\n【客人的近况】/);
-  if (m) {
-    let chart = {};
-    try {
-      chart = JSON.parse(m[1]);
-    } catch (e) {
-      chart = {};
-    }
-    const ming = (chart.palaces || []).find((p) => p.name === '命宫') || {};
-    const major = (ming.major || []).join('、') || '主星不显';
-    const question = (content.split('【客人的近况】\n')[1] || '').trim();
-    return [
-      '（本地离线话术示例，未连接真实模型）',
-      '这张星图里，主宫落在' + (ming.earthlyBranch || '') + '，主星意象是' + major + '。它更像一种性格底色的比喻，而不是对未来的暗示。',
-      '这样的底色，常常让你不太爱抢话，心里却有自己的节奏；压力大时容易先自己扛，把情绪收得很整齐。',
-      '关于「' + (question || '最近的迷茫') + '」，先别急着找答案，把它缩小到今天能动手的一件小事。',
-      '今天可以试试：写下一件真正想推进的事，只做十五分钟；再留一段不被打扰的空白。'
-    ].join('\n');
-  }
-  const text = content.replace(/\s+/g, ' ').slice(0, 40);
-  return (
-    '（本地离线话术示例，未连接真实模型）我听到你说的「' +
-    text +
-    '」了。先不用急着把它解决掉，能把这句话说出口，本身就是在照顾自己。今天给自己留十分钟，什么都不做，只把呼吸放慢一点。'
-  );
-}
+// ---------- 问卷与类型（与客户端 content.js 保持一致） ----------
+const DIMENSIONS = [
+  { key: 'EI', left: 'E', leftName: '外放', right: 'I', rightName: '内敛' },
+  { key: 'SN', left: 'S', leftName: '实感', right: 'N', rightName: '直觉' },
+  { key: 'TF', left: 'T', leftName: '理性', right: 'F', rightName: '共情' },
+  { key: 'JP', left: 'J', leftName: '计划', right: 'P', rightName: '随性' }
+];
 
-// 智谱 OpenAI 兼容 REST：POST {ZHIPU_BASE}/chat/completions，Bearer Key，stream:false。
-// Key / 模型 / 地址全部来自服务端环境变量（云端部署时配置在同一处），客户端拿不到。
-async function chatWithGlm(messages, opts) {
-  const o = opts || {};
-  if (MOCK_LLM) return mockReply(messages, o);
-  return llm.chat(messages, {
-    temperature: typeof o.temperature === 'number' ? o.temperature : 0.7,
-    maxTokens: o.maxTokens || 800
+// 每题 a/b 对应的极：前三题 EI，依次 SN、TF、JP
+const QUIZ_POLES = [
+  ['E', 'I'],
+  ['E', 'I'],
+  ['E', 'I'],
+  ['S', 'N'],
+  ['S', 'N'],
+  ['S', 'N'],
+  ['T', 'F'],
+  ['T', 'F'],
+  ['T', 'F'],
+  ['J', 'P'],
+  ['J', 'P'],
+  ['J', 'P']
+];
+
+const TYPE_META = {
+  INFP: '雾里拾光者',
+  INFJ: '灯下守夜人',
+  INTP: '星图拆解者',
+  INTJ: '静水深流者',
+  ISFP: '山岚调色师',
+  ISFJ: '檐下温茶人',
+  ISTP: '月下修器人',
+  ISTJ: '石阶铺路人',
+  ENFP: '风里点灯人',
+  ENFJ: '春溪引路人',
+  ENTP: '云上辩路人',
+  ENTJ: '山脊掌灯人',
+  ESFP: '花市拾欢人',
+  ESFJ: '巷口暖炉人',
+  ESTP: '浪尖试舟人',
+  ESTJ: '城门定更人'
+};
+
+// 内部意象素材：只给模型体会气质，Prompt 明确禁止写出星曜名称
+const TYPE_IMAGERY = {
+  INFP: '天同的柔光、太阴的潮汐',
+  INFJ: '天梁的守候、天机的远望',
+  INTP: '天机的推演、文昌的清光',
+  INTJ: '紫微的定盘、天府的沉稳',
+  ISFP: '天同的闲适、红鸾的柔色',
+  ISFJ: '天府的温厚、天梁的照拂',
+  ISTP: '七杀的利落、擎羊的锋刃',
+  ISTJ: '天相的秩序、禄存的踏实',
+  ENFP: '贪狼的鲜活、天马的远行',
+  ENFJ: '太阳的照拂、天梁的引路',
+  ENTP: '天机的机变、巨门的辩才',
+  ENTJ: '紫微的统御、破军的开拓',
+  ESFP: '贪狼的热闹、红鸾的明艳',
+  ESFJ: '天同的亲和、天相的周全',
+  ESTP: '七杀的果决、天马的轻捷',
+  ESTJ: '紫微的规矩、天府的担当'
+};
+
+function scoreAnswers(answers) {
+  const counts = DIMENSIONS.map(function () {
+    return { left: 0, right: 0 };
   });
+  answers.forEach(function (choice, i) {
+    const poles = QUIZ_POLES[i];
+    const dim = Math.floor(i / 3);
+    if (!poles || !counts[dim]) return;
+    const pole = choice === 'a' ? poles[0] : poles[1];
+    if (pole === DIMENSIONS[dim].left) counts[dim].left += 1;
+    else counts[dim].right += 1;
+  });
+
+  let type = '';
+  const dimensions = DIMENSIONS.map(function (d, i) {
+    const c = counts[i];
+    const leftPct = Math.round((c.left / 3) * 100);
+    const chosen = c.left >= c.right ? d.left : d.right;
+    type += chosen;
+    return {
+      key: d.key,
+      left: d.left,
+      leftName: d.leftName,
+      right: d.right,
+      rightName: d.rightName,
+      leftPct: leftPct,
+      rightPct: 100 - leftPct,
+      chosen: chosen
+    };
+  });
+  return { type: type, typeName: TYPE_META[type] || '未命名的旅人', dimensions: dimensions };
 }
 
 // ---------- 角色设定（合规：只谈当下性格与情绪，不预测任何未来） ----------
@@ -108,20 +149,47 @@ const CHAT_SYSTEM = [
   '不要在回复里写免责声明，页面会统一展示。'
 ].join('\n');
 
-const ZIWEI_SYSTEM = [
-  '你是「命运解忧馆」的店主，用紫微十二宫与星曜作为国风人格叙事的美术框架，为客人描一张性格星图。',
-  '只能使用【星盘意象数据】中出现的星曜与宫位名称，不得虚构星曜、宫位、数字或年份。',
-  '所有星曜只解释为性格倾向、思维模式与情绪习惯，不解释为命运、吉凶或未来事件。',
-  '用简体中文，260-420 字，分三段：',
-  '① 主宫与主星意象对应的性格底色；② 这份性格在关系与压力下的情绪模式、容易内耗的地方；③ 两条今天就能做的小事。',
+const PERSONALITY_SYSTEM = [
+  '你是「命运解忧馆」的店主，正在为客人写一份国风趣味人格侧写。',
+  '人格类型与四维比例由代码根据问卷计算，你不能改动类型字母或百分比，只能围绕它写描述。',
+  '只描述当下的性格底色、情绪模式、相处方式与容易内耗的地方，不预测未来会发生什么。',
+  '禁止出现：宫位、星曜、命盘、排盘、紫微、运势、流年、大限、吉凶、姻缘、财运、贵人、灾祸、破财、未来、预测、命中注定、一定会、必然、注定、改运、转运。',
+  '【内部意象】只用于体会气质，绝对不能写出任何星曜名称或命理术语。',
+  '不做心理诊断，不写焦虑症、抑郁症等病名，也不贴病理标签。',
+  '用简体中文，260-420 字，分三段：① 性格底色；② 在关系与压力下的情绪模式、容易内耗的地方；③ 两条今天就能做的小事。',
   '全程使用第二人称「你」，白描细节，语气温柔克制，留白，不说教。',
-  '禁止出现：运势、流年、大限、吉凶、姻缘、财运、贵人、灾祸、破财、未来、预测、命中注定、一定会、必然、注定、改运、转运。',
-  '不做心理诊断，不写焦虑症、抑郁症等病名。',
   '不要写免责声明，页面会统一展示。'
 ].join('\n');
 
+// ---------- 离线话术 ----------
+function mockChat(messages) {
+  const last = messages.filter(function (m) {
+    return m.role === 'user';
+  }).pop();
+  const text = last ? String(last.content || '').replace(/\s+/g, ' ').slice(0, 40) : '';
+  return (
+    '（本地离线话术示例，未连接真实模型）我听到你说的「' +
+    text +
+    '」了。先不用急着把它解决掉，能把这句话说出口，本身就是在照顾自己。今天给自己留十分钟，什么都不做，只把呼吸放慢一点。'
+  );
+}
+
+function mockPersonality(profile) {
+  const dim = profile.dimensions
+    .map(function (d) {
+      return d.chosen === d.left ? d.leftName : d.rightName;
+    })
+    .join('、');
+  return [
+    '（本地离线话术示例，未连接真实模型）',
+    '你是 ' + profile.type + '「' + profile.typeName + '」。你的底色偏向' + dim + '，这让你在人群里有一套自己的节奏，不急着被所有人看见。',
+    '在关系里，你常常先体谅别人的难处，再回头处理自己的情绪；压力大的时候容易把话收起来，看起来没事，其实心里还在反复咀嚼。',
+    '今天可以试试：把最占心的一件事写成一句话，只做十五分钟；再给自己留一段不被打扰的空白，什么都不安排。'
+  ].join('\n');
+}
+
 // ---------- HTTP ----------
-const hits = new Map(); // 简单限流：每 IP 每分钟 30 次
+const hits = new Map();
 function rateLimited(ip) {
   const now = Date.now();
   const rec = hits.get(ip) || { count: 0, ts: now };
@@ -132,11 +200,10 @@ function rateLimited(ip) {
     rec.count += 1;
   }
   hits.set(ip, rec);
-  return rec.count > 30;
+  return rec.count > 60;
 }
 
 function send(res, code, obj) {
-  const body = JSON.stringify(obj);
   res.writeHead(code, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
@@ -144,14 +211,14 @@ function send(res, code, obj) {
     'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
     'Cache-Control': 'no-store'
   });
-  res.end(body);
+  res.end(JSON.stringify(obj));
 }
 
 function readBody(req, limit) {
-  return new Promise((resolve, reject) => {
+  return new Promise(function (resolve, reject) {
     let size = 0;
     let data = '';
-    req.on('data', (chunk) => {
+    req.on('data', function (chunk) {
       size += chunk.length;
       if (size > limit) {
         reject(new Error('请求体过大'));
@@ -160,7 +227,7 @@ function readBody(req, limit) {
       }
       data += chunk;
     });
-    req.on('end', () => {
+    req.on('end', function () {
       try {
         resolve(data ? JSON.parse(data) : {});
       } catch (e) {
@@ -174,10 +241,16 @@ function readBody(req, limit) {
 function sanitizeMessages(input) {
   if (!Array.isArray(input)) return [];
   return input
-    .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
+    .filter(function (m) {
+      return m && (m.role === 'user' || m.role === 'assistant');
+    })
     .slice(-8)
-    .map((m) => ({ role: m.role, content: String(m.content || '').slice(0, 600) }))
-    .filter((m) => m.content.trim());
+    .map(function (m) {
+      return { role: m.role, content: String(m.content || '').slice(0, 600) };
+    })
+    .filter(function (m) {
+      return m.content.trim();
+    });
 }
 
 async function handleChat(req, res) {
@@ -185,63 +258,75 @@ async function handleChat(req, res) {
   const messages = sanitizeMessages(body.messages);
   if (!messages.length) return send(res, 200, { ok: false, error: '消息为空' });
 
-  const reply = await chatWithGlm(
-    [{ role: 'system', content: CHAT_SYSTEM }].concat(messages),
-    { temperature: 0.75, maxTokens: 500 }
-  );
+  const reply = MOCK_LLM
+    ? mockChat(messages)
+    : await llm.chat([{ role: 'system', content: CHAT_SYSTEM }].concat(messages), {
+        temperature: 0.75,
+        maxTokens: 500
+      });
   send(res, 200, { ok: true, reply: reply, waiver: WAIVER });
 }
 
-async function handleZiwei(req, res) {
+async function handlePersonality(req, res) {
   const body = await readBody(req, 64 * 1024);
-  const birthDate = String(body.birthDate || '').trim();
-  const timeIndex = Number(body.timeIndex);
-  const gender = body.gender === '男' ? '男' : '女';
-  const question = String(body.question || '').slice(0, 300);
-
-  if (!/^\d{4}-\d{1,2}-\d{1,2}$/.test(birthDate)) {
-    return send(res, 200, { ok: false, error: '生日格式应为 YYYY-MM-DD' });
-  }
-  if (!Number.isInteger(timeIndex) || timeIndex < 0 || timeIndex > 11) {
-    return send(res, 200, { ok: false, error: '请选择出生时辰' });
+  const answers = Array.isArray(body.answers) ? body.answers.slice(0, 12) : [];
+  if (answers.length !== 12 || answers.some(function (a) {
+    return a !== 'a' && a !== 'b';
+  })) {
+    return send(res, 200, { ok: false, error: '请先完成全部题目' });
   }
 
-  const toolResult = await callZiweiTool('ziwei_mingpan', {
-    birthDate: birthDate,
-    timeIndex: timeIndex,
-    gender: gender
+  const profile = scoreAnswers(answers);
+  let reply;
+  if (MOCK_LLM) {
+    reply = mockPersonality(profile);
+  } else {
+    const dimText = profile.dimensions
+      .map(function (d) {
+        return (
+          d.left + ' ' + d.leftName + ' ' + d.leftPct + '% / ' +
+          d.right + ' ' + d.rightName + ' ' + d.rightPct + '%'
+        );
+      })
+      .join('；');
+    const answerText = answers
+      .map(function (a, i) {
+        return '第' + (i + 1) + '题：' + (a === 'a' ? 'A' : 'B');
+      })
+      .join(' ');
+    reply = await llm.chat(
+      [
+        { role: 'system', content: PERSONALITY_SYSTEM },
+        {
+          role: 'user',
+          content:
+            '【人格类型】' +
+            profile.type +
+            ' · ' +
+            profile.typeName +
+            '\n【四维倾向】' +
+            dimText +
+            '\n【内部意象（禁止写出）】' +
+            (TYPE_IMAGERY[profile.type] || '') +
+            '\n【客人选项】' +
+            answerText
+        }
+      ],
+      { temperature: 0.65, maxTokens: 900 }
+    );
+  }
+
+  send(res, 200, {
+    ok: true,
+    type: profile.type,
+    typeName: profile.typeName,
+    dimensions: profile.dimensions,
+    reply: reply,
+    waiver: WAIVER
   });
-  if (!toolResult || toolResult.isError || !toolResult.content || !toolResult.content[0]) {
-    const reason =
-      (toolResult && toolResult.content && toolResult.content[0] && toolResult.content[0].text) ||
-      '星图生成失败';
-    throw new Error(reason);
-  }
-  let chart;
-  try {
-    chart = JSON.parse(toolResult.content[0].text);
-  } catch (e) {
-    throw new Error('星图数据解析失败');
-  }
-
-  const userContent =
-    '【星盘意象数据】\n' +
-    JSON.stringify(chart) +
-    '\n\n【客人的近况】\n' +
-    (question || '最近有点迷茫，想听听自己的性格底色。');
-
-  const reply = await chatWithGlm(
-    [
-      { role: 'system', content: ZIWEI_SYSTEM },
-      { role: 'user', content: userContent }
-    ],
-    { temperature: 0.5, maxTokens: 900 }
-  );
-
-  send(res, 200, { ok: true, reply: reply, chart: chart, waiver: WAIVER });
 }
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer(async function (req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
@@ -261,26 +346,25 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/health') {
       return send(res, 200, {
         ok: true,
+        llm: MOCK_LLM ? 'mock' : 'direct-rest',
         model: MOCK_LLM ? 'mock' : ZHIPU_MODEL,
-        llm: 'direct-rest',
-        mcp: 'in-process',
-        tools: MCP_TOOLS.map((t) => t.name),
+        runtime: 'node20',
         time: new Date().toISOString()
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/chat') {
       return await handleChat(req, res);
     }
-    if (req.method === 'POST' && url.pathname === '/api/ziwei') {
-      return await handleZiwei(req, res);
+    if (req.method === 'POST' && url.pathname === '/api/personality') {
+      return await handlePersonality(req, res);
     }
     return send(res, 404, { ok: false, error: 'not found' });
   } catch (e) {
     console.error('[proxy] ' + (e && e.message));
-    return send(res, 200, { ok: false, error: (e && e.message) || '服务异常' });
+    return send(res, 200, { ok: false, error: '服务暂时不可用' });
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log('[proxy] listening on http://127.0.0.1:' + PORT + '  model=' + ZHIPU_MODEL);
+server.listen(PORT, '0.0.0.0', function () {
+  console.log('[proxy] listening on 0.0.0.0:' + PORT + ' llm=' + (MOCK_LLM ? 'mock' : ZHIPU_MODEL));
 });

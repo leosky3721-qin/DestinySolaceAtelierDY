@@ -1,6 +1,6 @@
-// 《命运解忧馆》v2.1 · 单人叙事版
-// 玩家是客人；店主由服务端 LLM 扮演；「看看自己」用紫微十二宫作性格意象的国风外壳。
-// 合规：只描述当下性格与情绪模式，不做命运、吉凶、未来预测。
+// 《命运解忧馆》v3.0 · 单人叙事版
+// 玩家是客人；店主由云端 LLM 扮演；「测测性格」用 12 道问卷推出 MBTI 式四维类型。
+// 合规：只描述当下性格与情绪模式，不做命运、吉凶、未来预测，也不呈现排盘形态。
 // 本文件不含任何密钥，接口地址见 config.js。
 
 const DATA = require('./content.js');
@@ -40,9 +40,7 @@ const state = {
   chatDraft: '',
   activeField: null,
   quickChat: DATA.QUICK_CHAT.slice(),
-  form: { birthDate: '', timeIndex: -1, gender: '女', question: '' },
-  formTip: '',
-  reading: { text: '', chart: null, page: 0, error: '' },
+  quiz: { index: 0, answers: [], result: null, error: '', loading: false },
   pageCount: 1
 };
 
@@ -200,80 +198,70 @@ function apiPost(path, data, cb) {
 }
 
 // ---------- 键盘 ----------
-function cycleFallback(field) {
-  if (field === 'chat') return;
-  if (field === 'birthDate') {
-    const i = DATA.DATE_PRESETS.indexOf(state.form.birthDate);
-    state.form.birthDate = DATA.DATE_PRESETS[(i + 1) % DATA.DATE_PRESETS.length];
-  } else {
-    const i = DATA.QUICK_ZIWEI.indexOf(state.form.question);
-    state.form.question = DATA.QUICK_ZIWEI[(i + 1) % DATA.QUICK_ZIWEI.length];
-  }
-  draw();
+function currentChatDraft() {
+  return state.activeField === 'chat' ? state.draft : state.chatDraft;
 }
 
 function openKeyboard(field) {
-  const initial =
-    field === 'birthDate'
-      ? state.form.birthDate
-      : field === 'chat'
-        ? state.chatDraft
-        : state.form.question;
-  if (!tt.showKeyboard) {
-    cycleFallback(field);
-    return;
-  }
+  if (field !== 'chat') return;
+  const initial = state.chatDraft;
+  if (!tt.showKeyboard) return;
   try {
     tt.showKeyboard({
       defaultValue: initial,
-      maxLength: field === 'birthDate' ? 10 : 60,
+      maxLength: 60,
       multiple: false,
-      confirmHold: true,
-      confirmType: 'done',
+      confirmHold: false,
+      confirmType: 'send',
       success: function () {
         state.activeField = field;
         state.draft = initial;
         draw();
       },
       fail: function () {
-        cycleFallback(field);
+        // 键盘不可用时，仍可用快捷话术
       }
     });
   } catch (e) {
-    cycleFallback(field);
+    // 忽略键盘异常
   }
 }
 
-function commitKeyboard(value) {
-  const field = state.activeField;
-  if (!field) return;
+function commitKeyboard(value, autoSend) {
+  if (state.activeField !== 'chat') return;
+  const textValue = String(value == null ? state.draft : value).trim().slice(0, 60);
   state.activeField = null;
-  const v = String(value == null ? state.draft : value);
-  if (field === 'birthDate') state.form.birthDate = v.trim().slice(0, 10);
-  if (field === 'question') state.form.question = v.trim().slice(0, 60);
-  if (field === 'chat') state.chatDraft = v.trim().slice(0, 120);
+  state.chatDraft = textValue;
   try {
     if (tt.hideKeyboard) tt.hideKeyboard();
   } catch (e) {
     // 忽略键盘关闭异常
+  }
+  state.draft = '';
+  if (autoSend && textValue) {
+    sendChat(textValue);
+    return;
   }
   draw();
 }
 
 if (tt.onKeyboardInput) {
   tt.onKeyboardInput(function (e) {
+    // 输入时同步到底部输入条，发送按钮拿到的就是最新内容
     state.draft = e.value || '';
+    state.chatDraft = state.draft;
     draw();
   });
 }
 if (tt.onKeyboardConfirm) {
   tt.onKeyboardConfirm(function (e) {
-    commitKeyboard(e.value);
+    // 键盘上的“发送/完成”直接发出，不再要求再点一次发送按钮
+    commitKeyboard(e.value, true);
   });
 }
 if (tt.onKeyboardComplete) {
   tt.onKeyboardComplete(function (e) {
-    if (state.activeField) commitKeyboard(e.value);
+    if (state.activeField) commitKeyboard(e.value, false);
   });
 }
 
@@ -353,9 +341,9 @@ function drawLobby() {
       draw();
     }
   );
-  drawEntry('看看自己', '用一张国风星盘，聊聊你的性格底色', 'ziwei', entryY + 100, function () {
-    state.screen = 'ziwei';
-    state.formTip = '';
+  drawEntry('测测性格', '12 道小题，看看你的国风人格类型', 'ziwei', entryY + 100, function () {
+    state.quiz = { index: 0, answers: [], result: null, error: '', loading: false };
+    state.screen = 'quiz';
     draw();
   });
 
@@ -522,7 +510,7 @@ function drawChat() {
   rr(20.5, barY + 0.5, VW - 97, barH - 1, 14);
   ctx.stroke();
 
-  const draft = state.activeField === 'chat' ? state.draft : state.chatDraft;
+  const draft = currentChatDraft();
   const showDraft = draft || '和店主说点什么…';
   text(showDraft.slice(0, 18), 34, barY + 28, {
     size: 13,
@@ -538,7 +526,12 @@ function drawChat() {
     size: 13,
     disabled: state.busy,
     onTap: function () {
-      sendChat(state.chatDraft);
+      const textValue = currentChatDraft().trim();
+      if (!textValue) {
+        openKeyboard('chat');
+        return;
+      }
+      sendChat(textValue);
     }
   });
 
@@ -592,8 +585,51 @@ function sendChat(textValue) {
   });
 }
 
-// ---------- 页面：性格星图信息 ----------
-function drawZiwei() {
+// ---------- 页面：性格问卷 ----------
+function computeProfile(answers) {
+  const counts = [
+    { left: 0, right: 0 },
+    { left: 0, right: 0 },
+    { left: 0, right: 0 },
+    { left: 0, right: 0 }
+  ];
+  answers.forEach(function (choice, i) {
+    const q = DATA.QUIZ[i];
+    if (!q) return;
+    const opt = choice === 'a' ? q.a : q.b;
+    const dim = DATA.DIMENSIONS[q.dim];
+    if (opt.pole === dim.left) counts[q.dim].left += 1;
+    else counts[q.dim].right += 1;
+  });
+  let type = '';
+  const dims = [];
+  DATA.DIMENSIONS.forEach(function (d, i) {
+    const c = counts[i];
+    const leftPct = Math.round((c.left / 3) * 100);
+    const chosen = c.left >= c.right ? d.left : d.right;
+    type += chosen;
+    dims.push({
+      key: d.key,
+      left: d.left,
+      leftName: d.leftName,
+      right: d.right,
+      rightName: d.rightName,
+      leftPct: leftPct,
+      rightPct: 100 - leftPct,
+      chosen: chosen
+    });
+  });
+  const meta = DATA.TYPE_META[type] || { name: '未命名的旅人', tagline: '' };
+  return { type: type, typeName: meta.name, tagline: meta.tagline, dimensions: dims, text: '', page: 0 };
+}
+
+function quizProgress() {
+  return state.quiz.answers.filter(function (a) {
+    return a === 'a' || a === 'b';
+  }).length;
+}
+
+function drawQuiz() {
   clearHits();
   background();
 
@@ -602,212 +638,156 @@ function drawZiwei() {
     state.screen = 'lobby';
     draw();
   });
-  text('看看自己', VW / 2, TOP + 18, {
+  text('测测性格', VW / 2, TOP + 18, {
     size: 15,
     color: C.ink,
     weight: 'bold',
     align: 'center'
   });
 
-  text('告诉店主你的出生信息，我替你描一张性格星图', 24, TOP + 54, {
-    size: 12,
+  const q = DATA.QUIZ[state.quiz.index];
+  const step = state.quiz.index + 1;
+  text('第 ' + step + ' / ' + DATA.QUIZ.length + ' 题', 24, TOP + 56, {
+    size: 11.5,
     color: C.sub
   });
-
-  // 生日
-  text('阳历生日', 24, TOP + 86, { size: 11.5, color: C.sub });
-  const dateY = TOP + 94;
-  drawField(
-    state.activeField === 'birthDate' ? state.draft : state.form.birthDate,
-    '如 1995-08-17',
-    dateY,
-    function () {
-      openKeyboard('birthDate');
-    }
-  );
-
-  const exW = pillWidth('用示例生日', 10);
-  pill('用示例生日', VW - 24 - exW, TOP + 70, {
-    size: 10,
-    h: 22,
-    bg: '#FFF3D9',
-    color: '#8A6414'
-  });
-  addHit(VW - 24 - exW, TOP + 70, exW, 22, function () {
-    state.form.birthDate = DATA.DATE_PRESETS[0];
-    draw();
+  text('跟着第一反应选就好', VW - 24, TOP + 56, {
+    size: 10.5,
+    color: '#A2937F',
+    align: 'right'
   });
 
-  // 时辰
-  text('出生时辰', 24, TOP + 168, { size: 11.5, color: C.sub });
-  const chipW = (VW - 48 - 5 * 7) / 6;
-  DATA.SHICHEN.forEach(function (name, i) {
-    const col = i % 6;
-    const row = Math.floor(i / 6);
-    const x = 24 + col * (chipW + 7);
-    const y = TOP + 178 + row * 46;
-    const active = state.form.timeIndex === i;
-    ctx.fillStyle = active ? C.primary : C.card;
-    rr(x, y, chipW, 38, 10);
+  const barX = 24;
+  const barY = TOP + 68;
+  const barW = VW - 48;
+  ctx.fillStyle = '#EADCCB';
+  rr(barX, barY, barW, 6, 3);
+  ctx.fill();
+  ctx.fillStyle = C.primary;
+  rr(barX, barY, Math.max(6, (barW * step) / DATA.QUIZ.length), 6, 3);
+  ctx.fill();
+
+  // 题干
+  ctx.fillStyle = C.card;
+  rr(24, TOP + 96, VW - 48, 142, 18);
+  ctx.fill();
+  ctx.strokeStyle = C.line;
+  ctx.lineWidth = 1;
+  rr(24.5, TOP + 96.5, VW - 49, 141, 18);
+  ctx.stroke();
+
+  const qLines = wrap(q.text, VW - 84, 16.5, 'bold');
+  let qy = TOP + 136;
+  qLines.forEach(function (l) {
+    text(l, 40, qy, { size: 16.5, color: C.ink, weight: 'bold' });
+    qy += 26;
+  });
+  text('不用想太久，选更接近你的那个', 40, TOP + 216, {
+    size: 10.5,
+    color: '#A2937F'
+  });
+
+  // 两个选项
+  const optY = [TOP + 264, TOP + 348];
+  [q.a, q.b].forEach(function (opt, i) {
+    const y = optY[i];
+    ctx.fillStyle = C.card;
+    rr(24, y, VW - 48, 68, 16);
     ctx.fill();
-    if (!active) {
-      ctx.strokeStyle = C.line;
-      ctx.lineWidth = 1;
-      rr(x + 0.5, y + 0.5, chipW - 1, 37, 10);
-      ctx.stroke();
-    }
-    text(name, x + chipW / 2, y + 17, {
+    ctx.strokeStyle = C.line;
+    ctx.lineWidth = 1;
+    rr(24.5, y + 0.5, VW - 49, 67, 16);
+    ctx.stroke();
+
+    ctx.fillStyle = i === 0 ? '#FFF3D9' : C.chip;
+    ctx.beginPath();
+    ctx.arc(50, y + 34, 15, 0, Math.PI * 2);
+    ctx.fill();
+    text(i === 0 ? 'A' : 'B', 50, y + 39, {
       size: 13,
-      color: active ? '#FFFFFF' : C.ink,
+      color: i === 0 ? '#8A6414' : C.sub,
       weight: 'bold',
       align: 'center'
     });
-    text(DATA.SHICHEN_RANGE[i], x + chipW / 2, y + 31, {
-      size: 8.5,
-      color: active ? '#FFF3E8' : C.sub,
-      align: 'center'
+
+    const lines = wrap(opt.label, VW - 110, 13.5);
+    let ly = y + (lines.length > 1 ? 27 : 39);
+    lines.forEach(function (l) {
+      text(l, 76, ly, { size: 13.5, color: C.ink });
+      ly += 19;
     });
-    addHit(x, y, chipW, 38, function () {
-      state.form.timeIndex = i;
-      draw();
+
+    addHit(24, y, VW - 48, 68, function () {
+      answerQuiz(i === 0 ? 'a' : 'b');
     });
   });
 
-  // 性别
-  text('性别', 24, TOP + 278, { size: 11.5, color: C.sub });
-  ['女', '男'].forEach(function (g, i) {
-    const x = 24 + i * 76;
-    const y = TOP + 288;
-    const active = state.form.gender === g;
-    ctx.fillStyle = active ? C.primary : C.card;
-    rr(x, y, 68, 34, 10);
-    ctx.fill();
-    if (!active) {
-      ctx.strokeStyle = C.line;
-      ctx.lineWidth = 1;
-      rr(x + 0.5, y + 0.5, 67, 33, 10);
-      ctx.stroke();
-    }
-    text(g, x + 34, y + 24, {
-      size: 13,
-      color: active ? '#FFFFFF' : C.ink,
-      align: 'center'
-    });
-    addHit(x, y, 68, 34, function () {
-      state.form.gender = g;
+  // 上一题
+  if (state.quiz.index > 0) {
+    text('‹ 上一题', 24, TOP + 446, { size: 11.5, color: C.sub });
+    addHit(16, TOP + 428, 90, 30, function () {
+      state.quiz.index -= 1;
+      state.quiz.answers[state.quiz.index] = '';
       draw();
     });
-  });
-
-  // 想问的事
-  text('想问的事（可留空）', 24, TOP + 344, { size: 11.5, color: C.sub });
-  drawField(
-    state.activeField === 'question' ? state.draft : state.form.question,
-    '如：最近工作有点迷茫',
-    TOP + 352,
-    function () {
-      openKeyboard('question');
-    }
-  );
-
-  let qx = 24;
-  DATA.QUICK_ZIWEI.forEach(function (q) {
-    const w = pillWidth(q, 10);
-    if (qx + w > VW - 24) return;
-    pill(q, qx, TOP + 406, { size: 10, h: 24, bg: C.chip, color: C.sub });
-    addHit(qx, TOP + 406, w, 24, function () {
-      state.form.question = q;
-      draw();
-    });
-    qx += w + 7;
-  });
-
-  if (state.formTip) {
-    text(state.formTip, 24, TOP + 444, { size: 11, color: C.danger });
   }
-
-  button('请店主看看', 24, TOP + 458, VW - 48, 52, {
-    primary: true,
-    disabled: state.busy,
-    onTap: submitZiwei
+  text('已答 ' + quizProgress() + ' 题', VW - 24, TOP + 446, {
+    size: 10.5,
+    color: '#A2937F',
+    align: 'right'
   });
 
-  const notes = wrap(
-    '星图由开源库 iztro 在服务端生成，只作国风性格意象参考。' + DATA.DISCLAIMER,
-    VW - 48,
-    9.5
-  );
-  let ny = VH - 56;
-  notes.slice(-3).forEach(function (l, i) {
-    text(l, VW / 2, ny - (notes.slice(-3).length - 1 - i) * 12, {
-      size: 9.5,
+  const dis = wrap(DATA.DISCLAIMER, VW - 56, 9);
+  dis.slice(-2).forEach(function (l, i) {
+    text(l, VW / 2, VH - 40 + i * 11, {
+      size: 9,
       color: '#A2937F',
       align: 'center'
     });
   });
 }
 
-function drawField(value, placeholder, y, onTap) {
-  const h = 42;
-  ctx.fillStyle = C.card;
-  rr(24, y, VW - 48, h, 12);
-  ctx.fill();
-  ctx.strokeStyle = state.activeField ? C.primary : C.line;
-  ctx.lineWidth = 1;
-  rr(24.5, y + 0.5, VW - 49, h - 1, 12);
-  ctx.stroke();
-  text(value || placeholder, 38, y + 26, {
-    size: 13,
-    color: value ? C.ink : '#A99C8D'
-  });
-  addHit(24, y, VW - 48, h, onTap);
+function answerQuiz(choice) {
+  state.quiz.answers[state.quiz.index] = choice;
+  if (state.quiz.index < DATA.QUIZ.length - 1) {
+    state.quiz.index += 1;
+    draw();
+    return;
+  }
+  submitPersonality();
 }
 
-function submitZiwei() {
-  if (state.busy) return;
-  const f = state.form;
-  if (!/^\d{4}-\d{1,2}-\d{1,2}$/.test(f.birthDate)) {
-    state.formTip = '请先填写阳历生日，如 1995-08-17';
-    draw();
-    return;
-  }
-  if (f.timeIndex < 0) {
-    state.formTip = '请选择出生时辰';
-    draw();
-    return;
-  }
-  state.formTip = '';
-  state.busy = true;
-  state.reading = { text: '', chart: null, page: 0, error: '' };
-  state.screen = 'reading';
+function submitPersonality() {
+  const answers = state.quiz.answers.slice();
+  const profile = computeProfile(answers);
+  state.quiz.result = profile;
+  state.quiz.loading = true;
+  state.quiz.error = '';
+  state.screen = 'result';
   draw();
 
   apiPost(
-    '/api/ziwei',
-    {
-      birthDate: f.birthDate,
-      timeIndex: f.timeIndex,
-      gender: f.gender,
-      question: f.question
-    },
+    '/api/personality',
+    { answers: answers, type: profile.type, dimensions: profile.dimensions },
     function (err, d) {
-      state.busy = false;
+      state.quiz.loading = false;
       if (err) {
-        state.reading.error = err.message;
+        state.quiz.error = err.message;
+        state.quiz.result.text =
+          profile.tagline + '\n\n你不需要把自己塞进一个固定的格子。先照顾好自己的节奏，再慢慢决定下一步。';
       } else {
-        state.reading.text = d.reply;
-        state.reading.chart = d.chart;
-        state.reading.page = 0;
+        state.quiz.result.text = d.reply || profile.tagline;
+        if (d.typeName) state.quiz.result.typeName = d.typeName;
       }
       draw();
     }
   );
 }
 
-// ---------- 页面：性格解读 ----------
-function readingLines() {
+// ---------- 页面：性格结果 ----------
+function resultLines() {
   const out = [];
-  String(state.reading.text || '')
+  String((state.quiz.result && state.quiz.result.text) || '')
     .split('\n')
     .forEach(function (p) {
       if (!p.trim()) {
@@ -821,56 +801,83 @@ function readingLines() {
   return out;
 }
 
-function drawReading() {
+function drawQuizResult() {
   clearHits();
   background();
 
-  text('星盘里的你', VW / 2, TOP + 26, {
-    size: 16,
+  const r = state.quiz.result || computeProfile([]);
+  text('你的人格类型', VW / 2, TOP + 22, {
+    size: 14,
+    color: C.sub,
+    align: 'center'
+  });
+  text(r.type, VW / 2, TOP + 70, {
+    size: 40,
+    color: C.primary,
+    weight: 'bold',
+    align: 'center'
+  });
+  text(r.typeName, VW / 2, TOP + 100, {
+    size: 17,
     color: C.ink,
     weight: 'bold',
     align: 'center'
   });
 
-  const chart = state.reading.chart;
-  if (chart) {
-    const ming = (chart.palaces || []).find(function (p) {
-      return p.name === '命宫';
-    }) || {};
-    const major = (ming.major || []).join('、') || '主星不显';
-    const chips = [
-      '主宫 · ' + (ming.earthlyBranch || '-'),
-      '主星意象 · ' + major
-    ];
-    let cx = 24;
-    chips.forEach(function (c) {
-      const w = pillWidth(c, 10);
-      if (cx + w > VW - 24) return;
-      pill(c, cx, TOP + 42, { size: 10, h: 24, bg: '#FFF3D9', color: '#8A6414' });
-      cx += w + 6;
+  // 四维倾向
+  const dimTop = TOP + 126;
+  (r.dimensions || []).forEach(function (d, i) {
+    const y = dimTop + i * 31;
+    const pickedLeft = d.chosen === d.left;
+    text(d.left + ' ' + d.leftName, 24, y, {
+      size: 10.5,
+      color: pickedLeft ? C.primary : C.sub,
+      weight: pickedLeft ? 'bold' : 'normal'
     });
-  }
+    text(d.right + ' ' + d.rightName, VW - 24, y, {
+      size: 10.5,
+      color: pickedLeft ? C.sub : C.primary,
+      weight: pickedLeft ? 'normal' : 'bold',
+      align: 'right'
+    });
 
-  const textTop = TOP + 80;
+    const bx = 112;
+    const bw = VW - 224;
+    const by = y - 7;
+    ctx.fillStyle = '#EADCCB';
+    rr(bx, by, bw, 6, 3);
+    ctx.fill();
+    ctx.fillStyle = pickedLeft ? C.primary : C.gold;
+    const fillW = Math.max(4, (bw * d.leftPct) / 100);
+    rr(bx, by, fillW, 6, 3);
+    ctx.fill();
+    text(d.leftPct + '%', bx - 8, y, {
+      size: 9.5,
+      color: C.sub,
+      align: 'right'
+    });
+    text(d.rightPct + '%', bx + bw + 8, y, {
+      size: 9.5,
+      color: C.sub
+    });
+  });
+
+  const textTop = TOP + 268;
   const textBottom = VH - 150;
   const lineH = 22;
-  const perPage = Math.max(6, Math.floor((textBottom - textTop) / lineH));
+  const perPage = Math.max(4, Math.floor((textBottom - textTop) / lineH));
 
-  if (state.busy) {
-    text('正在描你的性格星图…', VW / 2, (textTop + textBottom) / 2, {
-      size: 13,
+  if (state.quiz.loading) {
+    text('店主正在写你的性格侧写…', VW / 2, textTop + 40, {
+      size: 12.5,
       color: C.sub,
       align: 'center'
     });
-  } else if (state.reading.error) {
-    const errLines = wrap(state.reading.error + ' 点下面的「再试一次」就好。', VW - 56, 12.5);
-    errLines.forEach(function (l, i) {
-      text(l, 28, textTop + 28 + i * 21, { size: 12.5, color: C.sub });
-    });
   } else {
-    const lines = readingLines();
+    const lines = resultLines();
     state.pageCount = Math.max(1, Math.ceil(lines.length / perPage));
-    const page = Math.min(state.reading.page, state.pageCount - 1);
+    const page = Math.min(r.page || 0, state.pageCount - 1);
+    r.page = page;
     const start = page * perPage;
     let ty = textTop + 12;
     lines.slice(start, start + perPage).forEach(function (l) {
@@ -878,13 +885,12 @@ function drawReading() {
       ty += lineH;
     });
 
-    // 分页
     if (state.pageCount > 1) {
       const py = VH - 138;
       if (page > 0) {
         text('‹ 上一页', 28, py, { size: 11.5, color: C.primary });
         addHit(20, py - 16, 80, 30, function () {
-          state.reading.page = page - 1;
+          r.page = page - 1;
           draw();
         });
       }
@@ -900,31 +906,29 @@ function drawReading() {
           align: 'right'
         });
         addHit(VW - 100, py - 16, 80, 30, function () {
-          state.reading.page = page + 1;
+          r.page = page + 1;
           draw();
         });
       }
     }
   }
 
+  if (state.quiz.error) {
+    text(state.quiz.error + ' 先看本地结果，稍后可再测一次。', 28, VH - 132, {
+      size: 10,
+      color: '#A2937F'
+    });
+  }
+
   const bw = (VW - 48 - 12) / 2;
-  const retry = !state.busy && !!state.reading.error;
-  button(retry ? '再试一次' : '再聊一句', 24, VH - 92, bw, 46, {
+  button('再测一次', 24, VH - 92, bw, 46, {
     primary: true,
     size: 13.5,
-    disabled: state.busy,
-    onTap: retry
-      ? submitZiwei
-      : function () {
-          state.screen = 'chat';
-          if (!state.messages.length) {
-            state.messages.push({
-              role: 'assistant',
-              content: '刚描完你的星图。想接着聊哪一段？'
-            });
-          }
-          draw();
-        }
+    onTap: function () {
+      state.quiz = { index: 0, answers: [], result: null, error: '', loading: false };
+      state.screen = 'quiz';
+      draw();
+    }
   });
   button('回店门', 24 + bw + 12, VH - 92, bw, 46, {
     size: 13.5,
@@ -950,8 +954,8 @@ function draw() {
   if (state.screen === 'home') drawHome();
   else if (state.screen === 'lobby') drawLobby();
   else if (state.screen === 'chat') drawChat();
-  else if (state.screen === 'ziwei') drawZiwei();
-  else if (state.screen === 'reading') drawReading();
+  else if (state.screen === 'quiz') drawQuiz();
+  else if (state.screen === 'result') drawQuizResult();
 }
 
 tt.onTouchStart(function (e) {
@@ -973,4 +977,4 @@ tt.onTouchStart(function (e) {
 });
 
 draw();
-console.log('[解忧馆] v2.1 启动，接口 ' + CFG.API_BASE);
+console.log('[解忧馆] v3.0 启动，接口 ' + CFG.API_BASE);
