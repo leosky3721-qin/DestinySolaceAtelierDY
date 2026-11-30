@@ -42,6 +42,12 @@ const state = {
   quickChat: DATA.QUICK_CHAT.slice(),
   playerId: '',
   sessionId: null,
+  chatScroll: 0,
+  chatMaxScroll: 0,
+  chatDrag: null,
+  chatRetain: 100,
+  chatAreaTop: 0,
+  chatAreaBottom: 0,
   quiz: { index: 0, answers: [], result: null, error: '', loading: false },
   pageCount: 1
 };
@@ -357,6 +363,8 @@ function drawLobby() {
     entryY,
     function () {
       state.screen = 'chat';
+      state.chatScroll = 0;
+      state.chatDrag = null;
       if (!state.messages.length) {
         state.messages.push({ role: 'assistant', content: DATA.LOBBY_GREETING });
       }
@@ -430,15 +438,24 @@ function bubbleLines(content, isMe) {
   return wrap(content, VW * 0.68, 13.5);
 }
 
+function trimLocalMessages() {
+  if (state.messages.length > state.chatRetain) {
+    state.messages = state.messages.slice(-state.chatRetain);
+  }
+}
+
 function loadChatHistory() {
   const playerId = getPlayerId();
   apiPost('/api/chat/history', { playerId: playerId }, function (err, d) {
     if (err || !d || !d.ok || !d.messages || !d.messages.length) return;
     if (state.screen !== 'chat') return;
     state.sessionId = d.sessionId || null;
+    if (d.retain) state.chatRetain = d.retain;
     state.messages = d.messages.map(function (m) {
       return { role: m.role, content: m.content };
     });
+    trimLocalMessages();
+    state.chatScroll = 0;
     draw();
   });
 }
@@ -462,64 +479,105 @@ function drawChat() {
   ctx.strokeStyle = C.line;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(20, TOP + 40);
-  ctx.lineTo(VW - 20, TOP + 40);
+  ctx.moveTo(20, TOP + 42);
+  ctx.lineTo(VW - 20, TOP + 42);
   ctx.stroke();
 
-  const areaTop = TOP + 52;
-  const areaBottom = VH - 150;
+  const retainText =
+    '已保留 ' + state.messages.length + ' 条 · 最多 ' + state.chatRetain + ' 条 · 上滑回看';
+  text(retainText, VW / 2, TOP + 33, {
+    size: 9,
+    color: '#A2937F',
+    align: 'center'
+  });
 
-  // 从底部往上排最近的若干条
-  let cursor = areaBottom;
-  const shown = [];
-  for (let i = state.messages.length - 1; i >= 0; i--) {
-    const msg = state.messages[i];
+  const areaTop = TOP + 54;
+  const areaBottom = VH - 150;
+  state.chatAreaTop = areaTop;
+  state.chatAreaBottom = areaBottom;
+
+  // 先算总高度，再按 chatScroll 从底部往上排
+  const items = state.messages.map(function (msg) {
     const isMe = msg.role === 'user';
     const isSys = msg.role === 'system';
     const lines = bubbleLines(msg.content, isMe);
     const h = lines.length * 20 + (isSys ? 16 : 22);
-    if (cursor - h < areaTop) break;
-    shown.unshift({ msg: msg, lines: lines, h: h, isMe: isMe, isSys: isSys, bottom: cursor });
-    cursor -= h + 10;
+    return { msg: msg, lines: lines, h: h, isMe: isMe, isSys: isSys };
+  });
+  let totalH = 0;
+  items.forEach(function (item, i) {
+    totalH += item.h + (i ? 10 : 0);
+  });
+  state.chatMaxScroll = Math.max(0, totalH - (areaBottom - areaTop));
+  state.chatScroll = Math.min(Math.max(state.chatScroll, 0), state.chatMaxScroll);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, areaTop, VW, areaBottom - areaTop);
+  ctx.clip();
+
+  let cursor = areaBottom + state.chatScroll;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    const y = cursor - item.h;
+    if (y < areaBottom && cursor > areaTop) {
+      if (item.isSys) {
+        text(item.lines[0] || '', VW / 2, y + 14, {
+          size: 11,
+          color: C.sub,
+          align: 'center'
+        });
+      } else {
+        const w = Math.max.apply(null, item.lines.map(function (l) {
+          ctx.font = 'normal 13.5px sans-serif';
+          return ctx.measureText(l).width;
+        })) + 26;
+        const x = item.isMe ? VW - 20 - w : 20;
+        ctx.fillStyle = item.isMe ? C.me : C.card;
+        rr(x, y, w, item.h, 14);
+        ctx.fill();
+        if (!item.isMe) {
+          ctx.strokeStyle = C.line;
+          ctx.lineWidth = 1;
+          rr(x + 0.5, y + 0.5, w - 1, item.h - 1, 14);
+          ctx.stroke();
+        }
+        let ly = y + 18;
+        item.lines.forEach(function (l) {
+          text(l, x + 13, ly, { size: 13.5, color: C.ink });
+          ly += 20;
+        });
+      }
+    }
+    cursor -= item.h + 10;
   }
 
-  shown.forEach(function (item) {
-    const y = item.bottom - item.h;
-    if (item.isSys) {
-      text(item.lines[0] || '', VW / 2, y + 14, {
-        size: 11,
-        color: C.sub,
-        align: 'center'
-      });
-      return;
-    }
-    const w = Math.max.apply(null, item.lines.map(function (l) {
-      ctx.font = 'normal 13.5px sans-serif';
-      return ctx.measureText(l).width;
-    })) + 26;
-    const x = item.isMe ? VW - 20 - w : 20;
-    ctx.fillStyle = item.isMe ? C.me : C.card;
-    rr(x, y, w, item.h, 14);
-    ctx.fill();
-    if (!item.isMe) {
-      ctx.strokeStyle = C.line;
-      ctx.lineWidth = 1;
-      rr(x + 0.5, y + 0.5, w - 1, item.h - 1, 14);
-      ctx.stroke();
-    }
-    let ly = y + 18;
-    item.lines.forEach(function (l) {
-      text(l, x + 13, ly, { size: 13.5, color: C.ink });
-      ly += 20;
-    });
-  });
-
-  if (state.busy) {
+  if (state.busy && state.chatScroll === 0) {
     const dots = ['·', '··', '···'][Math.floor(Date.now() / 400) % 3];
     ctx.fillStyle = C.card;
     rr(20, areaBottom - 34, 92, 32, 14);
     ctx.fill();
     text('店主在想 ' + dots, 33, areaBottom - 13, { size: 11.5, color: C.sub });
+  }
+  ctx.restore();
+
+  if (state.chatScroll > 0) {
+    const bw = 64;
+    const bh = 24;
+    const bx = VW - 20 - bw;
+    const by = areaBottom - 30;
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    rr(bx, by, bw, bh, 12);
+    ctx.fill();
+    ctx.strokeStyle = C.line;
+    ctx.lineWidth = 1;
+    rr(bx + 0.5, by + 0.5, bw - 1, bh - 1, 12);
+    ctx.stroke();
+    text('↓ 最新', bx + bw / 2, by + 16, { size: 10.5, color: C.sub, align: 'center' });
+    addHit(bx, by, bw, bh, function () {
+      state.chatScroll = 0;
+      draw();
+    });
   }
 
   // 快捷话术
@@ -600,6 +658,9 @@ function sendChat(textValue) {
   state.draft = '';
   state.chatDraft = '';
   state.messages.push({ role: 'user', content: content });
+  trimLocalMessages();
+  state.chatScroll = 0;
+  state.chatDrag = null;
   state.busy = true;
   draw();
 
@@ -627,6 +688,8 @@ function sendChat(textValue) {
         if (d.sessionId) state.sessionId = d.sessionId;
         state.messages.push({ role: 'assistant', content: d.reply });
       }
+      trimLocalMessages();
+      state.chatScroll = 0;
       draw();
     }
   );
@@ -1008,12 +1071,26 @@ function draw() {
 tt.onTouchStart(function (e) {
   const t = e.touches && e.touches[0];
   if (!t) return;
+  const x = t.clientX / scale;
+  const y = t.clientY / scale;
+
+  // 聊天消息区：优先响应“回到最新”，否则进入上滑回看
+  if (state.screen === 'chat' && y >= state.chatAreaTop && y <= state.chatAreaBottom) {
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const b = hits[i];
+      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+        b.fn();
+        return;
+      }
+    }
+    state.chatDrag = { startY: y, startScroll: state.chatScroll };
+    return;
+  }
+
   // 防抖：部分宿主会重复派发同一次点击，250ms 内只处理一次
   const now = Date.now();
   if (now - lastTapAt < 250) return;
   lastTapAt = now;
-  const x = t.clientX / scale;
-  const y = t.clientY / scale;
   for (let i = hits.length - 1; i >= 0; i--) {
     const b = hits[i];
     if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
@@ -1022,6 +1099,26 @@ tt.onTouchStart(function (e) {
     }
   }
 });
+
+tt.onTouchMove(function (e) {
+  if (state.screen !== 'chat' || !state.chatDrag) return;
+  const t = e.touches && e.touches[0];
+  if (!t) return;
+  const y = t.clientY / scale;
+  const next = state.chatDrag.startScroll + (y - state.chatDrag.startY);
+  state.chatScroll = Math.min(Math.max(next, 0), state.chatMaxScroll);
+  draw();
+});
+
+tt.onTouchEnd(function () {
+  state.chatDrag = null;
+});
+
+if (tt.onTouchCancel) {
+  tt.onTouchCancel(function () {
+    state.chatDrag = null;
+  });
+}
 
 draw();
 console.log('[解忧馆] v3.0 启动，接口 ' + CFG.API_BASE);

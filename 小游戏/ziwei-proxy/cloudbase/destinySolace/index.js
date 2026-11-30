@@ -167,7 +167,10 @@ async function ensureSession(playerId) {
     createdAt: now,
     updatedAt: now,
     lastMessage: '',
-    messageCount: 0
+    messageCount: 0,
+    summary: '',
+    summaryMessageCount: 0,
+    summaryUpdatedAt: 0
   });
   return { _id: add.id || add._id, playerId: playerId };
 }
@@ -180,6 +183,9 @@ async function appendMessage(playerId, sessionId, role, content) {
     content: String(content || '').slice(0, 1000),
     createdAt: Date.now()
   });
+  const patch = { messageCount: db.command.inc(1) };
+  if (role === 'user') patch.userMsgCount = db.command.inc(1);
+  await db.collection('destiny_sessions').doc(sessionId).update(patch);
 }
 
 async function recentMessages(sessionId, limit) {
@@ -205,6 +211,128 @@ async function touchSession(sessionId, content) {
       updatedAt: Date.now(),
       lastMessage: String(content || '').slice(0, 80)
     });
+}
+
+// ---------- 长期记忆摘要 ----------
+const SUMMARY_EVERY_MESSAGES = 10;
+// 界面/接口最多回看最近 100 条；更早内容已进入长期记忆摘要
+const CHAT_RETAIN = 100;
+
+const SUMMARY_SYSTEM = [
+  '你是「命运解忧馆」的记忆整理员。',
+  '把【已有摘要】和【新增对话】合并成一段长期记忆摘要，供店主下次继续陪伴客人。',
+  '只保留对后续对话有用的事实：称呼/身份、近期在忙的事、反复出现的情绪与压力源、在意的人或关系、偏好与边界。',
+  '不写诊断、不贴病名、不预测未来、不写命运吉凶，也不写星曜宫位。',
+  '用第三人称，以「客人」开头，120-220 字，只输出摘要正文，不要标题、不要解释、不要分点。'
+].join('\n');
+
+async function getSessionById(sessionId) {
+  const r = await db.collection('destiny_sessions').doc(sessionId).get();
+  const d = r && r.data;
+  if (Array.isArray(d)) return d.length ? d[0] : null;
+  return d || null;
+}
+
+async function makeSummary(previous, messages) {
+  const convo = messages
+    .map(function (m) {
+      return (m.role === 'user' ? '客人：' : '店主：') + m.content;
+    })
+    .join('\n')
+    .slice(0, 4000);
+
+  if (MOCK_LLM) {
+    return ((previous ? previous + '；' : '') + messages.map(function (m) {
+      return m.content;
+    }).join('；')).slice(0, 220);
+  }
+
+  try {
+    return await chatWithGlm(
+      [
+        { role: 'system', content: SUMMARY_SYSTEM },
+        {
+          role: 'user',
+          content:
+            '【已有摘要】\n' + (previous || '（无）') +
+            '\n【新增对话】\n' + convo
+        }
+      ],
+      450,
+      0.3
+    );
+  } catch (e) {
+    console.error('[summary] generate failed:', e && e.message);
+    return null;
+  }
+}
+
+async function maybeSummarize(sessionId) {
+  let session = await getSessionById(sessionId);
+  if (!session) return '';
+  let summary = session.summary || '';
+  let done = Number(session.summaryMessageCount || 0);
+
+  // 只在累计消息达到阈值时触发；结束对话不单独触发
+  for (let round = 0; round < 3; round++) {
+    const total = Number(session.messageCount || 0);
+    if (total - done < SUMMARY_EVERY_MESSAGES) break;
+
+    const r = await db
+      .collection('destiny_messages')
+      .where({ sessionId: sessionId })
+      .orderBy('createdAt', 'asc')
+      .skip(done)
+      .limit(100)
+      .get();
+    const batch = r.data || [];
+    if (!batch.length) break;
+
+    const next = await makeSummary(summary, batch);
+    if (next == null) break;
+
+    summary = next;
+    done += batch.length;
+    await db.collection('destiny_sessions').doc(sessionId).update({
+      summary: summary,
+      summaryUpdatedAt: Date.now(),
+      summaryMessageCount: done
+    });
+    if (batch.length < 100) break;
+    session = await getSessionById(sessionId);
+    if (!session) break;
+  }
+
+  return summary;
+}
+
+async function trimMessages(sessionId) {
+  const session = await getSessionById(sessionId);
+  if (!session) return;
+  const total = Number(session.messageCount || 0);
+  if (total <= CHAT_RETAIN) return;
+
+  const excess = total - CHAT_RETAIN;
+  const covered = Number(session.summaryMessageCount || 0);
+  // 只删除已经被摘要覆盖的旧消息，避免丢失未总结的记忆
+  if (covered < excess) return;
+
+  const r = await db
+    .collection('destiny_messages')
+    .where({ sessionId: sessionId })
+    .orderBy('createdAt', 'asc')
+    .limit(excess)
+    .get();
+  const docs = r.data || [];
+  for (let i = 0; i < docs.length; i++) {
+    await db.collection('destiny_messages').doc(docs[i]._id).remove();
+  }
+  if (docs.length) {
+    await db.collection('destiny_sessions').doc(sessionId).update({
+      messageCount: db.command.inc(-docs.length),
+      summaryMessageCount: db.command.inc(-docs.length)
+    });
+  }
 }
 
 function scoreAnswers(answers) {
@@ -329,13 +457,21 @@ async function handleChat(body) {
   if (!messages.length && messageText) messages = [{ role: 'user', content: messageText }];
   if (!messages.length) return reply(200, { ok: false, error: '消息为空' });
 
-  const msg = [{ role: 'system', content: CHAT_SYSTEM }].concat(messages);
+  const systemContent =
+    CHAT_SYSTEM +
+    (session && session.summary
+      ? '\n\n【长期记忆摘要】\n' + session.summary + '\n在合适的时候自然呼应，不要逐条复述。'
+      : '');
+  const msg = [{ role: 'system', content: systemContent }].concat(messages);
   const text = MOCK_LLM ? mockChat(messages) : await chatWithGlm(msg, 500, 0.75);
 
   if (db && session) {
     try {
       await appendMessage(playerId, session._id, 'assistant', text);
       await touchSession(session._id, text);
+      // 达到约 10 句时自动生成/更新长期记忆摘要；结束对话不单独触发
+      await maybeSummarize(session._id);
+      await trimMessages(session._id);
     } catch (e) {
       console.error('[chat] save reply failed:', e && e.message);
     }
@@ -364,7 +500,7 @@ async function handleHistory(body) {
       .collection('destiny_messages')
       .where({ sessionId: session._id })
       .orderBy('createdAt', 'desc')
-      .limit(30)
+      .limit(CHAT_RETAIN)
       .get();
     const messages = (r.data || [])
       .slice()
@@ -376,6 +512,8 @@ async function handleHistory(body) {
       ok: true,
       sessionId: session._id,
       messages: messages,
+      summary: session.summary || '',
+      retain: CHAT_RETAIN,
       persistent: true
     });
   } catch (e) {
