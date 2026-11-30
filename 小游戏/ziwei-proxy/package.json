@@ -1,0 +1,14 @@
+{
+  "name": "ziwei-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "抖音小游戏《命运解忧馆》服务端代理：智谱 GLM 转发 + 紫微斗数 MCP",
+  "scripts": {
+    "start": "node proxy.js",
+    "mcp": "node mcp-ziwei-server.js"
+  },
+  "dependencies": {
+    "iztro": "^2.6.5"
+  }
+}
