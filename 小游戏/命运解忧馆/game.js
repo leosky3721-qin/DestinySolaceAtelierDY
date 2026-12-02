@@ -636,13 +636,10 @@ function drawChat() {
   });
 }
 
-// 断网时的本地兜底：只做情绪陪伴，不涉及任何预测
-function offlineReply(content) {
-  const said = String(content || '').trim().slice(0, 18);
+// 断网时的本地兜底：只做情绪陪伴，不复述用户原话，也不涉及任何预测
+function offlineReply() {
   return (
-    '灯芯晃了一下，信号没接上。不过你说的「' +
-    said +
-    '」，我听见了。先不用急着解决它，给自己倒杯温水，把肩膀松一松。等灯稳了，我们再慢慢说。'
+    '灯芯晃了一下，信号没接上。不过你说的，我都听见了。先不用急着解决它，给自己倒杯温水，把肩膀松一松。等灯稳了，我们再慢慢说。'
   );
 }
 
@@ -683,7 +680,7 @@ function sendChat(textValue) {
       state.busy = false;
       if (err || !d || !d.ok || !d.reply) {
         // 不让原始网络错误出现在聊天里，用店主口吻兜底
-        state.messages.push({ role: 'assistant', content: offlineReply(content) });
+        state.messages.push({ role: 'assistant', content: offlineReply() });
       } else {
         if (d.sessionId) state.sessionId = d.sessionId;
         state.messages.push({ role: 'assistant', content: d.reply });

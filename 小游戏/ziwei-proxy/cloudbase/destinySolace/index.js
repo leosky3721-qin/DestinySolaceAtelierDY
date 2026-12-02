@@ -43,17 +43,28 @@ const TYPE_META = {
   ESFP: '花市拾欢人', ESFJ: '巷口暖炉人', ESTP: '浪尖试舟人', ESTJ: '城门定更人'
 };
 
-// 只给模型体会气质，Prompt 明确禁止写出星曜名称
+// 内部意象素材：只用自然与器物画面给模型体会气质，不出现任何命理术语
 const TYPE_IMAGERY = {
-  INFP: '天同的柔光、太阴的潮汐', INFJ: '天梁的守候、天机的远望',
-  INTP: '天机的推演、文昌的清光', INTJ: '紫微的定盘、天府的沉稳',
-  ISFP: '天同的闲适、红鸾的柔色', ISFJ: '天府的温厚、天梁的照拂',
-  ISTP: '七杀的利落、擎羊的锋刃', ISTJ: '天相的秩序、禄存的踏实',
-  ENFP: '贪狼的鲜活、天马的远行', ENFJ: '太阳的照拂、天梁的引路',
-  ENTP: '天机的机变、巨门的辩才', ENTJ: '紫微的统御、破军的开拓',
-  ESFP: '贪狼的热闹、红鸾的明艳', ESFJ: '天同的亲和、天相的周全',
-  ESTP: '七杀的果决、天马的轻捷', ESTJ: '紫微的规矩、天府的担当'
+  INFP: '清晨的薄雾、窗台的一小片光', INFJ: '长夜的一盏灯、合上的书页',
+  INTP: '摊开的星图、拆到一半的钟表', INTJ: '深水下的暗流、远处的山脊线',
+  ISFP: '山间的水汽、未干的颜料', ISFJ: '檐下的雨、温着的粗陶茶盏',
+  ISTP: '冷月、修到一半的木器', ISTJ: '一级级石阶、码齐的砖',
+  ENFP: '旷野的风、刚点亮的纸灯', ENFJ: '春溪、替人撑开的伞',
+  ENTP: '流动的云、来回抛接的球', ENTJ: '山脊上的灯、压稳的桌案',
+  ESFP: '花市的喧闹、手里的糖画', ESFJ: '巷口的小炉、冒着热气的汤',
+  ESTP: '浪尖的小舟、握紧的桨', ESTJ: '城门的更鼓、合上的账册'
 };
+
+// 模型输出二次校验：命中命理或绝对化表述时改用本地安全文案，页面不出现越界内容
+const OUTPUT_BANNED = /算命|占卜|八字|五行|风水|改运|转运|运势|流年|大限|吉凶|姻缘|财运|贵人|灾祸|破财|命中注定|命盘|排盘|命宫|宫位|星曜|紫微|宿命|注定|一定会|必然/;
+
+function isSafeOutput(value) {
+  const s = String(value || '').trim();
+  return !!s && !OUTPUT_BANNED.test(s);
+}
+
+// 侧写额外禁止「未来 / 预测」这类容易被视为预判走向的词
+const PERSONALITY_BANNED = new RegExp(OUTPUT_BANNED.source + '|未来|预测');
 
 const WAIVER =
   '本内容为国风趣味娱乐，仅提供情绪陪伴，不代表命运预测、专业心理诊断，人生走向由自己选择。';
@@ -75,7 +86,7 @@ const PERSONALITY_SYSTEM = [
   '人格类型与四维比例由代码根据问卷计算，你不能改动类型字母或百分比，只能围绕它写描述。',
   '只描述当下的性格底色、情绪模式、相处方式与容易内耗的地方，不预测未来会发生什么。',
   '禁止出现：宫位、星曜、命盘、排盘、紫微、运势、流年、大限、吉凶、姻缘、财运、贵人、灾祸、破财、未来、预测、命中注定、一定会、必然、注定、改运、转运。',
-  '【内部意象】只用于体会气质，绝对不能写出任何星曜名称或命理术语。',
+  '【内部意象】只用于体会气质，绝对不能写出任何命理术语。',
   '不做心理诊断，不写焦虑症、抑郁症等病名，也不贴病理标签。',
   '用简体中文，260-420 字，分三段：① 性格底色；② 在关系与压力下的情绪模式、容易内耗的地方；③ 两条今天就能做的小事。',
   '全程使用第二人称「你」，白描细节，语气温柔克制，留白，不说教。',
@@ -289,7 +300,8 @@ async function maybeSummarize(sessionId) {
     if (!batch.length) break;
 
     const next = await makeSummary(summary, batch);
-    if (next == null) break;
+    // 摘要会进入后续 Prompt，越界内容同样不落库
+    if (next == null || !isSafeOutput(next)) break;
 
     summary = next;
     done += batch.length;
@@ -408,30 +420,43 @@ async function chatWithGlm(messages, maxTokens, temperature) {
   return content;
 }
 
-function mockChat(messages) {
+// 兜底文案会复述用户原话，先清掉其中的命理词，避免二次输出违规内容
+function cleanSaid(value) {
+  const s = String(value || '').replace(/\s+/g, ' ').slice(0, 40);
+  return s.split(OUTPUT_BANNED).join('……');
+}
+
+function fallbackChat(messages) {
   const last = messages.filter(function (m) {
     return m.role === 'user';
   }).pop();
-  const text = last ? String(last.content || '').replace(/\s+/g, ' ').slice(0, 40) : '';
+  const text = last ? cleanSaid(last.content) : '';
   return (
-    '（本地离线话术示例，未连接真实模型）我听到你说的「' +
+    '我听到你说的「' +
     text +
     '」了。先不用急着把它解决掉，能把这句话说出口，本身就是在照顾自己。今天给自己留十分钟，什么都不做，只把呼吸放慢一点。'
   );
 }
 
-function mockPersonality(profile) {
+function mockChat(messages) {
+  return '（本地离线话术示例，未连接真实模型）' + fallbackChat(messages);
+}
+
+function fallbackPersonality(profile) {
   const dim = profile.dimensions
     .map(function (d) {
       return d.chosen === d.left ? d.leftName : d.rightName;
     })
     .join('、');
   return [
-    '（本地离线话术示例，未连接真实模型）',
     '你是 ' + profile.type + '「' + profile.typeName + '」。你的底色偏向' + dim + '，这让你在人群里有一套自己的节奏，不急着被所有人看见。',
     '在关系里，你常常先体谅别人的难处，再回头处理自己的情绪；压力大的时候容易把话收起来，看起来没事，其实心里还在反复咀嚼。',
     '今天可以试试：把最占心的一件事写成一句话，只做十五分钟；再给自己留一段不被打扰的空白，什么都不安排。'
   ].join('\n');
+}
+
+function mockPersonality(profile) {
+  return '（本地离线话术示例，未连接真实模型）\n' + fallbackPersonality(profile);
 }
 
 async function handleChat(body) {
@@ -463,7 +488,12 @@ async function handleChat(body) {
       ? '\n\n【长期记忆摘要】\n' + session.summary + '\n在合适的时候自然呼应，不要逐条复述。'
       : '');
   const msg = [{ role: 'system', content: systemContent }].concat(messages);
-  const text = MOCK_LLM ? mockChat(messages) : await chatWithGlm(msg, 500, 0.75);
+  let text = MOCK_LLM ? mockChat(messages) : await chatWithGlm(msg, 500, 0.75);
+  // 模型偶尔仍会越界，命中词表时改为同一口吻的安全兜底，保证页面不出现违规内容
+  if (!isSafeOutput(text)) {
+    console.warn('[chat] output blocked, fallback used');
+    text = fallbackChat(messages);
+  }
 
   if (db && session) {
     try {
@@ -563,6 +593,12 @@ async function handlePersonality(body) {
       900,
       0.65
     );
+  }
+
+  // 与聊天同一套二次校验：越界时用本地安全侧写，保证结果页始终只谈当下性格
+  if (!isSafeOutput(text) || PERSONALITY_BANNED.test(text)) {
+    console.warn('[personality] output blocked, fallback used');
+    text = fallbackPersonality(profile);
   }
 
   return reply(200, {
