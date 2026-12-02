@@ -1,0 +1,22 @@
+# trae
+.trae/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# 云函数依赖：只在服务端部署时需要，不属于小游戏包
+**/node_modules/
+
+# 本地环境变量与密钥，绝不提交
+**/.env.local
+**/.env
+
+# 构建/日志/临时文件
+dist/
+*.log
+__MACOSX/
+.DS_Store
+

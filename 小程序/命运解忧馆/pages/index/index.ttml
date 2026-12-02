@@ -1,0 +1,209 @@
+<view class="app" style="padding-top: {{safeTop}}px;">
+
+  <!-- 店门 -->
+  <view tt:if="{{screen === 'home'}}" class="screen home" style="min-height: {{bodyHeight}}px;">
+    <view class="orb"></view>
+    <view class="home-brand">命运解忧馆</view>
+    <view class="home-sub">一家可以说话的店</view>
+    <view class="home-avatar">店</view>
+    <view class="home-quote">「灯一直亮着，你什么时候来都行。」</view>
+    <view class="home-bottom">
+      <view class="btn btn-primary df-btn" hover-class="btn-pressed" bindtap="enterLobby">推门进店</view>
+      <view class="disclaimer">{{disclaimer}}</view>
+    </view>
+  </view>
+
+  <view tt:elif="{{screen === 'lobby'}}" class="screen lobby" style="min-height: {{bodyHeight}}px;">
+    <view class="lobby-head">
+      <view class="avatar-lg">店</view>
+      <view class="lobby-who">
+        <view class="lobby-name">店主 · 守灯人</view>
+        <view class="lobby-status">正在等你开口</view>
+      </view>
+    </view>
+
+    <view class="greeting-card">
+      <text class="greeting-text">{{lobbyGreeting}}</text>
+    </view>
+
+    <view class="entry" hover-class="entry-pressed" bindtap="goChat">
+      <view class="entry-icon entry-chat">聊</view>
+      <view class="entry-body">
+        <view class="entry-title">聊聊天</view>
+        <view class="entry-desc">说说今天，店主听着</view>
+      </view>
+      <view class="entry-arrow">›</view>
+    </view>
+
+    <view class="entry" hover-class="entry-pressed" bindtap="goQuiz">
+      <view class="entry-icon entry-quiz">测</view>
+      <view class="entry-body">
+        <view class="entry-title">测测性格</view>
+        <view class="entry-desc">12 道小题，看看你的国风人格类型</view>
+      </view>
+      <view class="entry-arrow">›</view>
+    </view>
+
+    <view class="lobby-hint">两件事都可以聊，不想说也能坐一会儿</view>
+
+    <view class="lobby-bottom">
+      <view class="btn btn-ghost" hover-class="btn-pressed" bindtap="backHome">回店门</view>
+    </view>
+  </view>
+
+  <view tt:elif="{{screen === 'chat'}}" class="screen chat-screen" style="height: {{bodyHeight}}px;">
+    <view class="chat-head">
+      <view class="chat-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
+      <view class="chat-title">与店主聊天</view>
+    </view>
+    <view class="chat-meta">已保留 {{messages.length}} 条 · 最多 {{chatRetain}} 条 · 上滑回看</view>
+
+    <scroll-view
+      class="chat-list"
+      scroll-y
+      scroll-with-animation
+      scroll-into-view="{{scrollIntoView}}"
+      lower-threshold="60"
+      bindscroll="onChatScroll"
+      bindscrolltolower="onChatBottom"
+    >
+      <block tt:for="{{messages}}" tt:key="index">
+        <view tt:if="{{item.role === 'system'}}" class="msg-row sys">
+          <text class="sys-text">{{item.content}}</text>
+        </view>
+        <view tt:else class="msg-row {{item.role === 'user' ? 'me' : 'them'}}">
+          <view class="bubble {{item.role === 'user' ? 'bubble-me' : 'bubble-them'}}">
+            <text class="msg-text">{{item.content}}</text>
+          </view>
+        </view>
+      </block>
+
+      <view tt:if="{{busy}}" class="msg-row them">
+        <view class="bubble bubble-them typing">
+          <text>店主在想</text>
+          <text class="dot dot1">·</text>
+          <text class="dot dot2">·</text>
+          <text class="dot dot3">·</text>
+        </view>
+      </view>
+
+      <view id="msg-bottom" class="list-bottom"></view>
+    </scroll-view>
+
+    <view tt:if="{{chatAway}}" class="latest-btn" hover-class="plain-pressed" bindtap="scrollLatest">↓ 最新</view>
+
+    <view class="quick-row">
+      <view
+        tt:for="{{quickChat}}"
+        tt:key="index"
+        class="chip"
+        hover-class="chip-pressed"
+        data-text="{{item}}"
+        bindtap="onQuickChat"
+      >{{item}}</view>
+    </view>
+
+    <view class="input-bar">
+      <input
+        class="chat-input"
+        value="{{chatDraft}}"
+        placeholder="和店主说点什么…"
+        placeholder-class="input-ph"
+        maxlength="60"
+        confirm-type="send"
+        confirm-hold="{{false}}"
+        cursor-spacing="24"
+        focus="{{inputFocus}}"
+        bindinput="onChatInput"
+        bindconfirm="onChatConfirm"
+        bindblur="onInputBlur"
+      />
+      <view class="btn send-btn {{busy ? 'send-disabled' : ''}}" hover-class="btn-pressed" bindtap="onSendTap">发送</view>
+    </view>
+
+    <view class="chat-disclaimer">{{disclaimerShort}}</view>
+  </view>
+
+  <view tt:elif="{{screen === 'quiz'}}" class="screen quiz" style="min-height: {{bodyHeight}}px;">
+    <view class="quiz-head">
+      <view class="quiz-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
+      <view class="quiz-title">测测性格</view>
+    </view>
+
+    <view class="quiz-meta">
+      <text>第 {{quizStep}} / {{quizTotal}} 题</text>
+      <text class="muted">跟着第一反应选就好</text>
+    </view>
+    <view class="progress">
+      <view class="progress-inner" style="width: {{quizPct}};"></view>
+    </view>
+
+    <view class="q-card">
+      <view class="q-text">{{question.text}}</view>
+      <view class="q-hint">不用想太久，选更接近你的那个</view>
+    </view>
+
+    <view class="opt" hover-class="opt-pressed" bindtap="answerA">
+      <view class="opt-badge a">A</view>
+      <text class="opt-label">{{question.a.label}}</text>
+    </view>
+    <view class="opt" hover-class="opt-pressed" bindtap="answerB">
+      <view class="opt-badge b">B</view>
+      <text class="opt-label">{{question.b.label}}</text>
+    </view>
+
+    <view class="quiz-foot">
+      <view tt:if="{{quizIndex > 0}}" class="quiz-prev" hover-class="plain-pressed" bindtap="prevQuestion">‹ 上一题</view>
+      <view tt:else class="quiz-prev placeholder"></view>
+      <view class="quiz-answered">已答 {{quizAnswered}} 题</view>
+    </view>
+
+    <view class="disclaimer quiz-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view tt:elif="{{screen === 'result'}}" class="screen result" style="height: {{bodyHeight}}px;">
+    <view class="result-eyebrow">你的人格类型</view>
+    <view class="result-type">{{resultType}}</view>
+    <view class="result-name">{{resultTypeName}}</view>
+
+    <view class="dims">
+      <view tt:for="{{resultDims}}" tt:key="index" class="dim">
+        <view class="dim-labels">
+          <text class="dim-label {{item.chosen === item.left ? 'on' : ''}}">{{item.left}} {{item.leftName}}</text>
+          <text class="dim-label {{item.chosen === item.right ? 'on' : ''}}">{{item.right}} {{item.rightName}}</text>
+        </view>
+        <view class="dim-bar-row">
+          <text class="dim-pct">{{item.leftPct}}%</text>
+          <view class="dim-track">
+            <view
+              class="dim-fill"
+              style="width: {{item.leftPct}}%; background: {{item.chosen === item.left ? '#C46A3F' : '#B78A2E'}};"
+            ></view>
+          </view>
+          <text class="dim-pct">{{item.rightPct}}%</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="result-text-wrap">
+      <view tt:if="{{resultLoading}}" class="result-loading">店主正在写你的性格侧写…</view>
+      <text tt:else class="result-text">{{resultPageText}}</text>
+    </view>
+
+    <view tt:if="{{resultPageCount > 1}}" class="pager">
+      <view class="pager-btn {{resultPage === 0 ? 'hidden' : ''}}" hover-class="plain-pressed" bindtap="prevResultPage">‹ 上一页</view>
+      <view class="pager-info">第 {{resultPage + 1}} / {{resultPageCount}} 页</view>
+      <view class="pager-btn {{resultPage === resultPageCount - 1 ? 'hidden' : ''}}" hover-class="plain-pressed" bindtap="nextResultPage">下一页 ›</view>
+    </view>
+
+    <view tt:if="{{resultError}}" class="result-error">{{resultError}} 先看本地结果，稍后可再测一次。</view>
+
+    <view class="result-actions">
+      <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryQuiz">再测一次</view>
+      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backHome">回店门</view>
+    </view>
+
+    <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
+  </view>
+
+</view>
