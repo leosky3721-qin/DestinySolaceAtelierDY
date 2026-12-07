@@ -1,6 +1,6 @@
 /**
  * destinySolace —— 微信云开发 HTTP 云函数
- * 供抖音小游戏《命运解忧馆》调用：店主聊天 + 问卷人格侧写。
+ * 供抖音小游戏《心灵解忧店》调用：店主聊天 + 问卷人格侧写。
  *
  * 环境：cloud1-d3guba7ag24a7cf2d（ap-shanghai）
  * 访问：HTTP 访问服务 /destiny → 本函数
@@ -70,7 +70,7 @@ const WAIVER =
   '本内容为国风趣味娱乐，仅提供情绪陪伴，不代表命运预测、专业心理诊断，人生走向由自己选择。';
 
 const CHAT_SYSTEM = [
-  '你是「命运解忧馆」的店主，温柔、通透、有东方美学气质，说话像朋友而不是老师。',
+  '你是「心灵解忧店」的店主，温柔、通透、有东方美学气质，说话像朋友而不是老师。',
   '玩家是推门进店的客人，你要认真听对方说话。',
   '用简体中文，80-160 字，先接住情绪，再给一个今天就能做的小建议。',
   '只谈当下的感受、性格倾向与相处方式，不预判未来会发生什么。',
@@ -82,7 +82,7 @@ const CHAT_SYSTEM = [
 ].join('\n');
 
 const PERSONALITY_SYSTEM = [
-  '你是「命运解忧馆」的店主，正在为客人写一份国风趣味人格侧写。',
+  '你是「心灵解忧店」的店主，正在为客人写一份国风趣味人格侧写。',
   '人格类型与四维比例由代码根据问卷计算，你不能改动类型字母或百分比，只能围绕它写描述。',
   '只描述当下的性格底色、情绪模式、相处方式与容易内耗的地方，不预测未来会发生什么。',
   '禁止出现：宫位、星曜、命盘、排盘、紫微、运势、流年、大限、吉凶、姻缘、财运、贵人、灾祸、破财、未来、预测、命中注定、一定会、必然、注定、改运、转运。',
@@ -158,6 +158,93 @@ function sanitizeMessages(input) {
     });
 }
 
+// 客户端传来的性格结果：只接受固定格式，防止把任意内容带进 prompt
+function sanitizePersonality(input) {
+  if (!input || typeof input !== 'object') return null;
+  const type = String(input.type || '').trim();
+  if (!/^[EI][SN][TF][JP]$/.test(type)) return null;
+
+  const dimensions = Array.isArray(input.dimensions)
+    ? input.dimensions
+        .slice(0, 4)
+        .map(function (d) {
+          const key = String((d && d.key) || '').slice(0, 2);
+          const left = String((d && d.left) || '').slice(0, 1);
+          const right = String((d && d.right) || '').slice(0, 1);
+          const pct = Number(d && d.leftPct);
+          if (!key || !left || !right || isNaN(pct)) return null;
+          const leftPct = Math.max(0, Math.min(100, Math.round(pct)));
+          return { key: key, left: left, right: right, leftPct: leftPct, rightPct: 100 - leftPct };
+        })
+        .filter(Boolean)
+    : [];
+
+  const functions = Array.isArray(input.functions)
+    ? input.functions
+        .slice(0, 3)
+        .map(function (f) {
+          const key = String((f && f.key) || '');
+          const level = String((f && f.level) || '');
+          if (!/^(Ti|Te|Fi|Fe|Ni|Ne|Si|Se)$/.test(key)) return null;
+          if (['强', '中', '弱'].indexOf(level) < 0) return null;
+          return { key: key, level: level };
+        })
+        .filter(Boolean)
+    : [];
+
+  return {
+    type: type,
+    typeName: String(input.typeName || '').slice(0, 20),
+    alias: String(input.alias || '').slice(0, 40),
+    dimensions: dimensions,
+    functions: functions
+  };
+}
+
+function personalityHint(p) {
+  const dims = p.dimensions
+    .map(function (d) {
+      return d.left + ' ' + d.leftPct + '% / ' + d.right + ' ' + d.rightPct + '%';
+    })
+    .join('；');
+  const fns = p.functions
+    .map(function (f) {
+      return f.key + ' ' + f.level;
+    })
+    .join('、');
+  return [
+    '',
+    '【客人的人格测试结果（只用于理解他，不要复述数字或术语）】',
+    p.type + (p.typeName ? '「' + p.typeName + '」' : '') + (p.alias ? '（' + p.alias + '）' : ''),
+    dims ? '四维倾向：' + dims : '',
+    fns ? '认知功能倾向：' + fns : '',
+    '请据此调整语气与关注点。在回复里至少自然体现一处你对他性格的理解（例如“你像是习惯先自己想清楚的人”），但不要提“测试、型号、字母、MBTI”，不要据此给他下定论，也不要做任何命运或未来预测。'
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+// 每个类型一句自然的性格观察：首次带着测试结果聊天时，作为开场的一部分，
+// 保证回复里确实有按性格调整的痕迹（之后再由模型自然发挥）。
+const TYPE_OBSERVATION = {
+  INFP: '你像是心里有一片很安静的地方、对真诚和意义看得很重的人。',
+  INFJ: '你像是很会察觉别人没说出口的情绪、又习惯自己消化的人。',
+  INTP: '你像是遇到什么都想先弄清背后原理、不急着下结论的人。',
+  INTJ: '你像是习惯先自己想清楚、再一步一步落子的人。',
+  ISFP: '你像是对细微的美和情绪很敏感、喜欢按自己节奏来的人。',
+  ISFJ: '你像是记得别人小习惯、愿意默默把事做好的人。',
+  ISTP: '你像是话不多、但遇到问题会先动手拆开看看的人。',
+  ISTJ: '你像是重视承诺和秩序、答应的事就会做到的人。',
+  ENFP: '你像是容易被新的人和故事点亮、也需要一点自由空间的人。',
+  ENFJ: '你像是会自然照顾场上每个人、也容易把期待背在自己身上的人。',
+  ENTP: '你像是脑子里同时亮着好几盏灯的人，想法来得快，也爱把问题翻个面看。',
+  ENTJ: '你像是习惯先把方向定下来、再带大家往前走的人。',
+  ESFP: '你像是很能感受当下气氛、也愿意把热闹带给别人的人。',
+  ESFJ: '你像是会主动张罗、把关系里的温度放在心上的人。',
+  ESTP: '你像是反应快、敢先试起来、在真实场景里找答案的人。',
+  ESTJ: '你像是习惯把事情理成流程、对结果负责的人。'
+};
+
 // ---------- 聊天记忆（云开发文档库） ----------
 function cleanPlayerId(value) {
   const id = String(value || '').trim();
@@ -230,7 +317,7 @@ const SUMMARY_EVERY_MESSAGES = 10;
 const CHAT_RETAIN = 100;
 
 const SUMMARY_SYSTEM = [
-  '你是「命运解忧馆」的记忆整理员。',
+  '你是「心灵解忧店」的记忆整理员。',
   '把【已有摘要】和【新增对话】合并成一段长期记忆摘要，供店主下次继续陪伴客人。',
   '只保留对后续对话有用的事实：称呼/身份、近期在忙的事、反复出现的情绪与压力源、在意的人或关系、偏好与边界。',
   '不写诊断、不贴病名、不预测未来、不写命运吉凶，也不写星曜宫位。',
@@ -482,8 +569,10 @@ async function handleChat(body) {
   if (!messages.length && messageText) messages = [{ role: 'user', content: messageText }];
   if (!messages.length) return reply(200, { ok: false, error: '消息为空' });
 
+  const personality = sanitizePersonality(body.personality);
   const systemContent =
     CHAT_SYSTEM +
+    (personality ? personalityHint(personality) : '') +
     (session && session.summary
       ? '\n\n【长期记忆摘要】\n' + session.summary + '\n在合适的时候自然呼应，不要逐条复述。'
       : '');
@@ -493,6 +582,24 @@ async function handleChat(body) {
   if (!isSafeOutput(text)) {
     console.warn('[chat] output blocked, fallback used');
     text = fallbackChat(messages);
+  }
+
+  // 首次带着某型结果聊天时，补一句性格观察，确保回复里能看见按性格调整的痕迹
+  if (personality) {
+    const observation = TYPE_OBSERVATION[personality.type] || '';
+    if (observation && !(session && session.personalityType === personality.type)) {
+      text = observation + '\n\n' + text;
+      if (db && session) {
+        try {
+          await db.collection('destiny_sessions').doc(session._id).update({
+            personalityType: personality.type
+          });
+          session.personalityType = personality.type;
+        } catch (e) {
+          console.error('[chat] save personality type failed:', e && e.message);
+        }
+      }
+    }
   }
 
   if (db && session) {
@@ -630,6 +737,7 @@ exports.main = async function (event) {
         llm: MOCK_LLM ? 'mock' : 'direct-rest',
         model: MOCK_LLM ? 'mock' : ZHIPU_MODEL,
         runtime: 'cloudbase-node20',
+        build: 'v3.2.0-persona',
         db: db ? 'cloudbase-nosql' : 'disabled',
         time: new Date().toISOString()
       });

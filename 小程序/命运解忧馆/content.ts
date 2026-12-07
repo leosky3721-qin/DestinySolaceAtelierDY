@@ -1,12 +1,17 @@
-// 《命运解忧馆》v3.0 · 单人叙事版（抖音小程序版）
+// 《心灵解忧店》v4.1 · 单人叙事版（抖音小程序版）
 // 玩法：玩家作为客人推门进店，可选择「聊聊天」或「测测性格」。
-// 性格测试：12 道二选一小题 → 本地计分得到 MBTI 式四维类型 → 云端 LLM 写性格描述。
-// 安全：客户端不含任何 API Key，模型调用全部走云端服务。
+// 性格测试：12 / 93 / 120 题二选一 → 本地计分得到 MBTI 式四维类型；
+// 120 题深度版额外统计八种认知功能的使用倾向（Ti / Ne 等）。
+// 安全：客户端不含任何 API Key。
 // 合规：只描述当下性格与情绪模式，不做任何命运/吉凶/未来预测，也不呈现排盘形态。
+
+export type ModeKey = 'quick' | 'standard' | 'deep';
 
 export interface QuizOption {
   label: string;
   pole: string;
+  // 认知功能标签，仅 120 题深度版使用
+  fn?: string;
 }
 
 export interface QuizQuestion {
@@ -29,6 +34,25 @@ export interface TypeMeta {
   tagline: string;
 }
 
+export interface QuizMode {
+  key: ModeKey;
+  name: string;
+  count: number;
+  hint: string;
+}
+
+export interface FunctionMeta {
+  key: string;
+  name: string;
+  desc: string;
+}
+
+export interface TypeProfile {
+  core: string;
+  reps: string;
+  blind: string;
+}
+
 export const DISCLAIMER =
   '本内容为国风趣味娱乐，仅提供情绪陪伴，不代表命运预测、专业心理诊断，人生走向由自己选择。';
 
@@ -45,7 +69,25 @@ export const DIMENSIONS: Dimension[] = [
   { key: 'JP', left: 'J', leftName: '计划', right: 'P', rightName: '随性' }
 ];
 
-// 12 题，每个维度 3 题；a/b 分别落到该维度的两极
+export const QUIZ_MODES: QuizMode[] = [
+  { key: 'quick', name: '12 题 · 快速版', count: 12, hint: '三分钟看个大概，先试试手感' },
+  { key: 'standard', name: '93 题 · 标准版', count: 93, hint: '四个维度各测二十多题，结果更稳' },
+  { key: 'deep', name: '120 题 · 深度版', count: 120, hint: '四维之外，额外看认知功能倾向（Ti / Ne 等）' }
+];
+
+// 八种认知功能，用于深度版结果解释
+export const FUNCTIONS: FunctionMeta[] = [
+  { key: 'Ti', name: '内倾思考', desc: '习惯先把概念拆开，确认逻辑自洽，再决定要不要接受。' },
+  { key: 'Te', name: '外倾思考', desc: '习惯把目标拆成步骤，调动资源，让事情真正落地。' },
+  { key: 'Fi', name: '内倾情感', desc: '在意内心真实的感受与价值，不愿为了合群而违背自己。' },
+  { key: 'Fe', name: '外倾情感', desc: '对气氛和他人的状态敏感，愿意主动照顾关系的温度。' },
+  { key: 'Ni', name: '内倾直觉', desc: '擅长把零散线索收拢成一个整体判断，再慢慢验证。' },
+  { key: 'Ne', name: '外倾直觉', desc: '容易被新的可能吸引，擅长联想、发散和换角度。' },
+  { key: 'Si', name: '内倾实感', desc: '依赖过往经验与细节记忆，重视熟悉、稳定和准确。' },
+  { key: 'Se', name: '外倾实感', desc: '对当下的现场很敏锐，反应快，相信亲身经验。' }
+];
+
+// 12 题快速版，每个维度 3 题；a/b 分别落到该维度的两极
 export const QUIZ: QuizQuestion[] = [
   { dim: 0, text: '周五晚上突然空下来，你更想——', a: { label: '约人出去走走', pole: 'E' }, b: { label: '留在家里安静待着', pole: 'I' } },
   { dim: 0, text: '到了一个新场合，你通常会——', a: { label: '先和人聊起来', pole: 'E' }, b: { label: '先观察一会儿', pole: 'I' } },
@@ -61,7 +103,7 @@ export const QUIZ: QuizQuestion[] = [
   { dim: 3, text: '你的桌面或房间，更像——', a: { label: '东西各有位置', pole: 'J' }, b: { label: '乱中有序', pole: 'P' } }
 ];
 
-// 16 型国风名字与一句本地兜底描述（断网时也能出结果）
+// 16 型国风名字与一句短评
 export const TYPE_META: Record<string, TypeMeta> = {
   INFP: { name: '雾里拾光者', tagline: '你像窗边的一盏小灯，光不刺眼，却总照见别人忽略的细节；心里有自己的海，轻易不让人靠岸。' },
   INFJ: { name: '灯下守夜人', tagline: '你习惯先理解别人的难处，再回头安放自己的情绪；安静，但看得比很多人都远。' },
