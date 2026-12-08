@@ -128,7 +128,7 @@ $gold: #b78a2e;
   align-items: center;
   min-height: 100%;
   /* 标题落在海报上方的留白处，字号/间距全部用 rpx 与海报宽度同比例缩放 */
-  padding-top: 400rpx;
+  padding-top: 300rpx;
   padding-bottom: calc(26rpx + env(safe-area-inset-bottom));
   /* 超高屏兜底纸色，避免图片铺不满时露白 */
   background: #f8efe1;

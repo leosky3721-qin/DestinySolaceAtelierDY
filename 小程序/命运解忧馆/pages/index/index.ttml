@@ -9,7 +9,7 @@
   <view tt:if="{{screen === 'home'}}" class="screen home">
     <!-- 海报按宽度铺满并顶部对齐，图下方空白处叠按钮 -->
     <view class="home-poster-wrap">
-      <image class="home-poster" src="/assets/images/home-poster.jpg" mode="widthFix"/>
+      <image class="home-poster" src="/assets/images/home-poster.png" mode="widthFix"/>
     </view>
 
     <view class="home-brand">心灵解忧店</view>
