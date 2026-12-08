@@ -9,9 +9,6 @@ const svgDir = path.join(root, 'assets', 'svg');
 const outFile = path.join(root, 'pages', 'index', 'svg-vars.scss');
 
 const entries = [
-  ['mountains', 'mountains.svg'],
-  ['window-lantern', 'window-lantern.svg'],
-  ['branch-lantern', 'branch-lantern.svg'],
   ['envelope', 'envelope.svg'],
   ['bookmark', 'bookmark.svg']
 ];

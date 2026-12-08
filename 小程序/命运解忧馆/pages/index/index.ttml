@@ -1,9 +1,8 @@
-<view class="app {{screen === 'home' ? 'app-home' : ''}}">
+<view class="app app-{{screen}}">
 
-  <!-- 古风装饰层：远山与折扇（首页自身有完整构图，不叠这一层） -->
-  <view class="bg-deco">
-    <view class="deco-mountain"></view>
-    <view class="deco-fan"></view>
+  <!-- 除首页外统一使用同一张背景图，整屏铺满，内容浮在纸面上 -->
+  <view tt:if="{{screen !== 'home'}}" class="page-poster-wrap">
+    <image class="page-poster" src="/assets/images/lobby-bg.png" mode="widthFix"/>
   </view>
 
   <!-- 店门：整张店面海报铺满，图内已含角花、招牌店面与前景 -->
@@ -106,7 +105,6 @@
   </view>
 
   <view tt:elif="{{screen === 'chat'}}" class="screen chat-screen">
-    <view class="chat-window"></view>
     <view class="chat-head">
       <view class="chat-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
       <view class="chat-title">与店主聊天</view>
@@ -180,7 +178,6 @@
   </view>
 
   <view tt:elif="{{screen === 'quiz'}}" class="screen quiz">
-    <view class="quiz-branch"></view>
     <view class="quiz-head">
       <view class="quiz-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
       <view class="quiz-title">{{quizModeName || '测测性格'}}</view>
@@ -321,7 +318,6 @@
   </view>
 
   <view tt:elif="{{screen === 'bigfive'}}" class="screen bf-quiz">
-    <view class="quiz-branch"></view>
     <view class="quiz-head">
       <view class="quiz-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
       <view class="quiz-title">大五人格</view>
