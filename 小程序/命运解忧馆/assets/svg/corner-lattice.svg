@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 260">
+  <g fill="none" stroke="#d6b48e" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter" opacity="0.62">
+    <path d="M8 252 V8 H208"/>
+    <path d="M36 224 V36 H176 V64 H148 V92 H120 V120 H92 V148 H64 V196 H36"/>
+    <path d="M64 168 V64 H148"/>
+    <path d="M92 140 V92 H120"/>
+    <path d="M8 64 H64 M8 120 H36 M8 176 H36"/>
+    <path d="M64 36 V8 M120 64 V36 M176 36 V8"/>
+    <path d="M120 120 H148 V92 M92 148 H64"/>
+  </g>
+</svg>

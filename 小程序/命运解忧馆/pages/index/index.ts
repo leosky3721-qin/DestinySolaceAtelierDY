@@ -414,7 +414,7 @@ function bigFiveEntryDesc(): string {
   if (!saved) return '20 题，看五种性格底色';
   return '上次：' + saved.topName + '最高 · ' + formatSavedAt(saved.savedAt);
 }
-
+
 Page({
   data: {
     screen: 'home' as string,
@@ -995,3 +995,4 @@ Page({
     this.launchQuiz(currentMode);
   }
 });
+

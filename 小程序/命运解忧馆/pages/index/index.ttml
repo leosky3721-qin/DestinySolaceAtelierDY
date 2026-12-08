@@ -1,23 +1,24 @@
-<view class="app">
+<view class="app {{screen === 'home' ? 'app-home' : ''}}">
 
-  <!-- 古风装饰层：宣纸纹理、窗棂、远山与折扇 -->
+  <!-- 古风装饰层：远山与折扇（首页自身有完整构图，不叠这一层） -->
   <view class="bg-deco">
-    <view class="deco-lattice deco-lattice-l"></view>
-    <view class="deco-lattice deco-lattice-r"></view>
     <view class="deco-mountain"></view>
     <view class="deco-fan"></view>
   </view>
 
-  <!-- 店门 -->
+  <!-- 店门：整张店面海报铺满，图内已含角花、招牌店面与前景 -->
   <view tt:if="{{screen === 'home'}}" class="screen home">
-    <view class="orb"></view>
+    <!-- 海报按宽度铺满并顶部对齐，图下方空白处叠按钮 -->
+    <view class="home-poster-wrap">
+      <image class="home-poster" src="/assets/images/home-poster.jpg" mode="widthFix"/>
+    </view>
+
     <view class="home-brand">心灵解忧店</view>
-    <view class="home-sub">一家可以说话的店</view>
-    <view class="home-hero"></view>
-    <view class="home-quote">「灯一直亮着，你什么时候来都行。」</view>
+    <view class="home-sub">以温柔为药，解心上之忧</view>
+
     <view class="home-bottom">
-      <view class="btn btn-primary df-btn" hover-class="btn-pressed" bindtap="enterLobby">推门进店</view>
-      <view class="disclaimer">{{disclaimer}}</view>
+      <view class="btn btn-primary df-btn home-enter" hover-class="btn-pressed" bindtap="enterLobby">推门进店</view>
+      <view class="disclaimer home-disclaimer">{{disclaimer}}</view>
     </view>
   </view>
 

@@ -1,4 +1,4 @@
-// 《心灵解忧店》v4.1 · 单人叙事版（小游戏 canvas 版）
+// 《心灵解忧店》v4.3.1 · 单人叙事版（小游戏 canvas 版）
 // 玩家是客人；店主由云端 LLM 扮演；「测测性格」分 12 / 93 / 120 题三个版本，
 // 「大五人格」是独立入口，结果用五维雷达图呈现。
 // 合规：只描述当下性格与情绪模式，不做命运、吉凶、未来预测，也不呈现排盘形态。
@@ -14,8 +14,13 @@ const BF = require('./bigfive.js');
 const BANKS = { quick: DATA.QUIZ, standard: QUIZ_93, deep: QUIZ_120 };
 const LETTER_TAGS = ['焦虑', '离合', '得失', '疑己', '家事'];
 
+// 首页动效：只在店门页以约 30fps 重绘，离开后立即停止。
+let homeAnimating = false;
+let homeAnimStart = 0;
+let homeAnimTimer = null;
+
 // 插画全部用 canvas 矢量绘制：无位图、无网络请求，随屏幕缩放保持清晰。
-function drawStorefront(x, y, w, h) {
+function drawStorefront(x, y, w, h, t) {
   const sx = w / 640;
   const sy = h / 440;
   ctx.save();
@@ -92,6 +97,19 @@ function drawStorefront(x, y, w, h) {
   ctx.lineTo(402, 312);
   ctx.stroke();
 
+  // 门内灯火呼吸
+  const doorBreath = 0.5 + 0.5 * Math.sin((t || 0) / 900);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(238, 208, 164, 148);
+  ctx.clip();
+  const doorGlow = ctx.createRadialGradient(320, 286, 0, 320, 286, 140);
+  doorGlow.addColorStop(0, 'rgba(255, 216, 148, ' + (0.10 + 0.08 * doorBreath).toFixed(3) + ')');
+  doorGlow.addColorStop(1, 'rgba(255, 216, 148, 0)');
+  ctx.fillStyle = doorGlow;
+  ctx.fillRect(238, 208, 164, 148);
+  ctx.restore();
+
   // 左右窗棂
   [144, 422].forEach(function (wx) {
     ctx.fillStyle = '#F8E7C8';
@@ -149,14 +167,24 @@ function drawStorefront(x, y, w, h) {
     ctx.stroke();
   });
 
-  // 灯笼
-  function lantern(cx, cy, rx, ry, big) {
-    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, big ? 44 : 34);
-    glow.addColorStop(0, 'rgba(255, 185, 94, 0.55)');
+  // 灯笼：以吊绳顶端为轴轻摆，灯身与灯火同步呼吸
+  function lantern(cx, cy, rx, ry, big, phase) {
+    const pivotY = cy - ry - (big ? 24 : 16);
+    const angle = Math.sin((t || 0) / 520 + phase) * 0.05;
+    const breath = 0.85 + 0.15 * Math.sin((t || 0) / 700 + phase);
+    const glowR = (big ? 44 : 34) * (0.9 + 0.1 * breath);
+
+    ctx.save();
+    ctx.translate(cx, pivotY);
+    ctx.rotate(angle);
+    ctx.translate(-cx, -pivotY);
+
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+    glow.addColorStop(0, 'rgba(255, 185, 94, ' + (0.55 * breath).toFixed(3) + ')');
     glow.addColorStop(1, 'rgba(255, 185, 94, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(cx, cy, big ? 44 : 34, 0, Math.PI * 2);
+    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
     ctx.fill();
 
     const body = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
@@ -188,12 +216,13 @@ function drawStorefront(x, y, w, h) {
     ctx.moveTo(cx, cy + ry + 4);
     ctx.lineTo(cx, cy + ry + (big ? 18 : 12));
     ctx.stroke();
+    ctx.restore();
   }
-  lantern(118, 232, 13, 18, false);
-  lantern(212, 246, 15, 21, false);
-  lantern(320, 258, 20, 27, true);
-  lantern(428, 246, 15, 21, false);
-  lantern(522, 232, 13, 18, false);
+  lantern(118, 232, 13, 18, false, 0);
+  lantern(212, 246, 15, 21, false, 1.2);
+  lantern(320, 258, 20, 27, true, 2.4);
+  lantern(428, 246, 15, 21, false, 3.6);
+  lantern(522, 232, 13, 18, false, 4.8);
 
   // 木桌与茶具
   ctx.fillStyle = '#8A5A3A';
@@ -290,6 +319,19 @@ function drawStorefront(x, y, w, h) {
   }
   leaves(78, 316, 1);
   leaves(556, 314, -1);
+
+  // 门上的「推门」提示：与热区一起提示可点击
+  const hintAlpha = 0.62 + 0.18 * Math.sin((t || 0) / 700);
+  ctx.fillStyle = 'rgba(253, 243, 223, 0.82)';
+  rr(282, 316, 76, 30, 15);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(110, 74, 45, ' + hintAlpha.toFixed(3) + ')';
+  ctx.font = 'bold 20px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('推门', 320, 331);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
 
   ctx.restore();
 }
@@ -960,6 +1002,35 @@ if (tt.onKeyboardComplete) {
   });
 }
 
+// ---------- 首页动效 ----------
+function stopHomeAnimation() {
+  homeAnimating = false;
+  if (homeAnimTimer != null) {
+    clearTimeout(homeAnimTimer);
+    homeAnimTimer = null;
+  }
+}
+
+function startHomeAnimation() {
+  if (homeAnimating) return;
+  homeAnimating = true;
+  homeAnimStart = Date.now();
+  const loop = function () {
+    if (!homeAnimating || state.screen !== 'home') return;
+    draw();
+    homeAnimTimer = setTimeout(loop, 50);
+  };
+  loop();
+}
+
+function syncHomeAnimation() {
+  if (state.screen === 'home') {
+    if (!homeAnimating) startHomeAnimation();
+  } else if (homeAnimating) {
+    stopHomeAnimation();
+  }
+}
+
 // ---------- 页面：店门 ----------
 function drawHome() {
   clearHits();
@@ -986,12 +1057,20 @@ function drawHome() {
   rr(24, heroY, heroW, heroH, 16);
   ctx.fill();
   ctx.clip();
-  drawStorefront(24, heroY, heroW, heroH);
+  drawStorefront(24, heroY, heroW, heroH, homeAnimating ? Date.now() - homeAnimStart : 0);
   ctx.restore();
   ctx.strokeStyle = 'rgba(176, 138, 90, 0.5)';
   ctx.lineWidth = 1;
   rr(24.5, heroY + 0.5, heroW - 1, heroH - 1, 16);
   ctx.stroke();
+
+  // 店门热区：与主按钮同一去向，点门也能进店
+  const dsx = heroW / 640;
+  const dsy = heroH / 440;
+  addHit(24 + 238 * dsx, heroY + 208 * dsy, 164 * dsx, 148 * dsy, function () {
+    state.screen = 'lobby';
+    draw();
+  });
 
   const quote = '「灯一直亮着，你什么时候来都行。」';
   text(quote, VW / 2, heroY + heroH + 26, { size: 14, color: C.sub, align: 'center' });
@@ -2592,6 +2671,7 @@ function draw() {
   else if (state.screen === 'bigfiveResult') drawBigFiveResult();
   else if (state.screen === 'letter') drawLetter();
   else if (state.screen === 'letterSent') drawLetterSent();
+  syncHomeAnimation();
 }
 
 tt.onTouchStart(function (e) {
@@ -2646,5 +2726,20 @@ if (tt.onTouchCancel) {
   });
 }
 
+if (tt.onHide) {
+  tt.onHide(function () {
+    stopHomeAnimation();
+  });
+}
+
+if (tt.onShow) {
+  tt.onShow(function () {
+    if (state.screen === 'home') {
+      startHomeAnimation();
+    }
+    draw();
+  });
+}
+
 draw();
-console.log('[心灵解忧店] v4.1 启动，接口 ' + CFG.API_BASE);
+console.log('[心灵解忧店] v4.3.1 启动，接口 ' + CFG.API_BASE);

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 520">
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b08a5a"/>
+      <stop offset="1" stop-color="#8f6c42"/>
+    </linearGradient>
+    <linearGradient id="lamp" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f6c47e"/>
+      <stop offset="0.5" stop-color="#ef9c47"/>
+      <stop offset="1" stop-color="#e07f33"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop offset="0" stop-color="#ffbd68" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffbd68" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 窗棂 -->
+  <rect x="24" y="20" width="172" height="480" fill="#f8ecd8" stroke="url(#frame)" stroke-width="6"/>
+  <rect x="44" y="40" width="132" height="440" fill="#fbf2e1" stroke="#c9a77a" stroke-width="2"/>
+  <g stroke="#c9a77a" stroke-width="2" opacity="0.75">
+    <path d="M44 110 H176"/><path d="M44 180 H176"/><path d="M44 250 H176"/><path d="M44 320 H176"/><path d="M44 390 H176"/>
+    <path d="M88 40 V480"/><path d="M132 40 V480"/>
+  </g>
+  <g stroke="#b08a5a" stroke-width="1" opacity="0.5">
+    <path d="M44 75 H176"/><path d="M44 145 H176"/><path d="M44 215 H176"/><path d="M44 285 H176"/><path d="M44 355 H176"/><path d="M44 425 H176"/>
+  </g>
+
+  <!-- 灯笼 -->
+  <circle cx="110" cy="200" r="86" fill="url(#halo)"/>
+  <path d="M110 40 V112" stroke="#8f6c42" stroke-width="3"/>
+  <rect x="96" y="112" width="28" height="12" rx="4" fill="#a9552f"/>
+  <ellipse cx="110" cy="200" rx="44" ry="62" fill="url(#lamp)" stroke="#c46a3f" stroke-width="2"/>
+  <g stroke="#b85a2e" stroke-width="1.4" fill="none" opacity="0.65">
+    <path d="M110 138 V262"/>
+    <path d="M82 148 Q102 200 82 252"/>
+    <path d="M96 142 Q110 200 96 258"/>
+    <path d="M124 142 Q110 200 124 258"/>
+    <path d="M138 148 Q118 200 138 252"/>
+  </g>
+  <rect x="96" y="258" width="28" height="10" rx="3" fill="#a9552f"/>
+  <path d="M110 268 V292" stroke="#a9552f" stroke-width="2"/>
+  <path d="M104 292 Q110 306 116 292" fill="#c46a3f"/>
+  <path d="M110 300 V318" stroke="#c46a3f" stroke-width="2"/>
+</svg>
