@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>命运解忧馆 - 服务状态</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f4f7f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            color: #333;
+        }
+        .card {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+        }
+        h1 {
+            font-size: 1.5rem;
+            margin-top: 0;
+            color: #2c3e50;
+            border-bottom: 2px solid #f0f0f0;
+            padding-bottom: 10px;
+        }
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            margin: 15px 0;
+            font-size: 1rem;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 6px;
+        }
+        .label {
+            font-weight: bold;
+            color: #666;
+        }
+        .value {
+            font-family: monospace;
+            color: #007bff;
+        }
+        .status-badge {
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.8rem;
+            color: white;
+            background-color: #28a745; /* 默认绿色 */
+        }
+        .status-badge.error {
+            background-color: #dc3545; /* 错误红色 */
+        }
+        button {
+            margin-top: 20px;
+            padding: 10px 20px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h1> 命运解忧馆</h1>
+        
+        <div class="status-item">
+            <span class="label">前端环境:</span>
+            <span class="value" id="env">Production</span>
+        </div>
+
+        <div class="status-item">
+            <span class="label">前端版本:</span>
+            <span class="value" id="fe-version">v1.0.0</span>
+        </div>
+
+        <div class="status-item">
+            <span class="label">后端服务:</span>
+            <span class="value" id="be-version">检测中...</span>
+        </div>
+
+        <div class="status-item">
+            <span class="label">运行状态:</span>
+            <span class="status-badge" id="status">Running</span>
+        </div>
+
+        <button onclick="checkHealth()">重新检测</button>
+    </div>
+
+    <script>
+        // 配置你的后端健康检查接口 (EdgeOne 边缘函数或云函数的路由)
+        const API_ENDPOINT = '/api/health'; 
+
+        async function checkHealth() {
+            const beVersionEl = document.getElementById('be-version');
+            const statusEl = document.getElementById('status');
+            
+            beVersionEl.textContent = '检测中...';
+            statusEl.textContent = 'Checking...';
+            statusEl.className = 'status-badge';
+
+            try {
+                // 发送请求到你的 EdgeOne 函数
+                const response = await fetch(API_ENDPOINT);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                // 假设你的后端返回格式为 { version: "1.0.1", status: "ok" }
+                beVersionEl.textContent = data.version || 'Unknown';
+                
+                if (data.status === 'ok') {
+                    statusEl.textContent = 'Healthy';
+                    statusEl.className = 'status-badge';
+                } else {
+                    statusEl.textContent = 'Warning';
+                    statusEl.className = 'status-badge error';
+                }
+
+            } catch (error) {
+                console.error('后端连接失败:', error);
+                beVersionEl.textContent = '连接失败';
+                statusEl.textContent = 'Offline';
+                statusEl.className = 'status-badge error';
+            }
+        }
+
+        // 页面加载时自动检测
+        window.onload = checkHealth;
+    </script>
+</body>
+</html>
