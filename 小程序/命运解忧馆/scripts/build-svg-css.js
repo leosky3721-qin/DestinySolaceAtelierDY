@@ -8,10 +8,8 @@ const root = path.resolve(__dirname, '..');
 const svgDir = path.join(root, 'assets', 'svg');
 const outFile = path.join(root, 'pages', 'index', 'svg-vars.scss');
 
-const entries = [
-  ['envelope', 'envelope.svg'],
-  ['bookmark', 'bookmark.svg']
-];
+// 当前无启用的 SVG 变量。新增条目时在此添加 [变量名, 文件名]。
+const entries = [];
 
 const lines = [
   '// 本文件由 scripts/build-svg-css.js 根据 assets/svg/*.svg 生成，请勿手动修改。',

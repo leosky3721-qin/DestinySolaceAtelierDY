@@ -262,23 +262,12 @@ $gold: #b78a2e;
   border-radius: 36rpx;
   display: flex;
   align-items: center;
-}
-
-// 书签小飘带
-.entry::before {
-  content: '';
-  position: absolute;
-  right: 34rpx;
-  top: 0;
-  width: 22rpx;
-  height: 44rpx;
-  border-radius: 0 0 6rpx 6rpx;
-  background: linear-gradient(180deg, #c46a3f, #a9552f);
-  opacity: 0.5;
+  box-shadow: 0 8rpx 24rpx rgba(150, 108, 74, 0.06);
 }
 
 .entry-pressed {
   background: #fbf3e8;
+  box-shadow: none;
 }
 
 .entry-icon {
@@ -601,23 +590,12 @@ $gold: #b78a2e;
   background-image: repeating-linear-gradient(0deg, rgba(120, 90, 60, 0.02) 0, rgba(120, 90, 60, 0.02) 1rpx, transparent 1rpx, transparent 8rpx);
   border: 1rpx solid $line;
   border-radius: 36rpx;
-}
-
-// 书签式小角标
-.mode-card::before {
-  content: '';
-  position: absolute;
-  right: 30rpx;
-  top: 0;
-  width: 20rpx;
-  height: 38rpx;
-  border-radius: 0 0 6rpx 6rpx;
-  background: linear-gradient(180deg, #b78a2e, #8f6a1f);
-  opacity: 0.4;
+  box-shadow: 0 8rpx 24rpx rgba(150, 108, 74, 0.06);
 }
 
 .mode-pressed {
   background: #fbf3e8;
+  box-shadow: none;
 }
 
 .mode-top {
@@ -1415,29 +1393,4 @@ $gold: #b78a2e;
 }
 
 
-/* ===== 内联装饰 SVG（背景已统一为整张背景图） ===== */
-.letter-envelope {
-  position: absolute;
-  left: 8rpx;
-  top: -30rpx;
-  width: 138rpx;
-  height: 92rpx;
-  z-index: 0;
-  pointer-events: none;
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  background-image: $svg-envelope;
-}
 
-.letter-bookmark {
-  position: absolute;
-  right: 14rpx;
-  top: -52rpx;
-  width: 96rpx;
-  height: 101rpx;
-  z-index: 0;
-  pointer-events: none;
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  background-image: $svg-bookmark;
-}

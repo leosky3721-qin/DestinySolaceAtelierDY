@@ -2,14 +2,14 @@
 
   <!-- 除首页外统一使用同一张背景图，整屏铺满，内容浮在纸面上 -->
   <view tt:if="{{screen !== 'home'}}" class="page-poster-wrap">
-    <image class="page-poster" src="/assets/images/lobby-bg.png" mode="widthFix"/>
+    <image class="page-poster" src="/assets/images/lobby-bg.jpg" mode="widthFix"/>
   </view>
 
   <!-- 店门：整张店面海报铺满，图内已含角花、招牌店面与前景 -->
   <view tt:if="{{screen === 'home'}}" class="screen home">
     <!-- 海报按宽度铺满并顶部对齐，图下方空白处叠按钮 -->
     <view class="home-poster-wrap">
-      <image class="home-poster" src="/assets/images/home-poster.png" mode="widthFix"/>
+      <image class="home-poster" src="/assets/images/home-poster.jpg" mode="widthFix"/>
     </view>
 
     <view class="home-brand">心灵解忧店</view>
@@ -274,8 +274,6 @@
     <view class="letter-sub">难以启齿之事，可寄于此笺</view>
 
     <view class="letter-paper">
-      <view class="letter-envelope"></view>
-      <view class="letter-bookmark"></view>
       <view class="letter-paper-title">我想倾诉的事</view>
       <textarea
         class="letter-input"
