@@ -1,4 +1,4 @@
-// 《心灵解忧店》v3.8.1 · 单人叙事版（小游戏 canvas 版）
+// 《心灵解忧店》v3.8.2 · 单人叙事版（小游戏 canvas 版）
 // 玩家是客人；店主由云端 LLM 扮演；「国风MBTI」分 12 / 93 / 120 题三个版本，
 // 「大五人格」是独立入口，分现代版（五维雷达图）与国风版（十天干日主）两种。
 // 合规：只描述当下性格与情绪模式，不做命运、吉凶、未来预测，也不呈现排盘形态。
@@ -668,8 +668,9 @@ function drawHome() {
   });
 
   const dis = wrap(DATA.DISCLAIMER, VW - 56, 9.5);
+  // 免责声明下移并加大行距，与「推门进店」按钮拉开距离（原先首行基线距按钮仅 10px，视觉上贴在一起）
   dis.forEach(function (l, i) {
-    text(l, VW / 2, VH - 52 + i * 12, {
+    text(l, VW / 2, VH - 44 + i * 13, {
       size: 9.5,
       color: C.sub,
       align: 'center'
@@ -692,6 +693,10 @@ function drawLobby() {
   ctx.fillStyle = C.card;
   rr(24, bubbleY, VW - 48, bubbleH, 18);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(183, 138, 46, 0.16)';
+  ctx.lineWidth = 1;
+  rr(24.5, bubbleY + 0.5, VW - 49, bubbleH - 1, 18);
+  ctx.stroke();
   let ty = bubbleY + 28;
   lines.forEach(function (l) {
     text(l, 42, ty, { size: 13.5, color: C.ink });
@@ -732,7 +737,8 @@ function drawLobby() {
     draw();
   }, entryH);
 
-  text('想聊就聊，想写就写，不想说也能坐一会儿', VW / 2, entryY + step * 4 + 2, {
+  // 提示文案与上方卡片拉开距离，避免文字顶部紧贴卡片下沿（原先 +2 视觉间距不足）
+  text('想聊就聊，想写就写，不想说也能坐一会儿', VW / 2, entryY + step * 4 + 12, {
     size: 10.5,
     color: C.sub,
     align: 'center'
@@ -763,58 +769,29 @@ function drawEntry(title, desc, kind, y, onTap, h) {
   rr(24.5, y + 0.5, VW - 49, eh - 1, 18);
   ctx.stroke();
 
-  // 左侧小图标
+  // 左侧方形图标：与小程序一致，底色 + 白色单字
   const cy = y + eh / 2;
+  const iconColors = {
+    chat: C.primary,
+    ziwei: C.gold,
+    five: '#7E9C8A',
+    letter: '#8A6F8E'
+  };
+  const iconChars = { chat: '聊', ziwei: '测', five: '五', letter: '笺' };
   ctx.save();
-  if (kind === 'chat') {
-    ctx.strokeStyle = C.primary;
-    ctx.lineWidth = 2;
-    rr(42, cy - 12, 30, 22, 8);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(50, cy + 10);
-    ctx.lineTo(48, cy + 18);
-    ctx.lineTo(58, cy + 10);
-    ctx.stroke();
-  } else if (kind === 'ziwei') {
-    ctx.strokeStyle = C.gold;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(57, cy, 15, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(57, cy, 4, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (kind === 'five') {
-    // 大五人格：一个小五边形
-    ctx.strokeStyle = '#7E9C8A';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
-      const px = 57 + Math.cos(a) * 16;
-      const py = cy + Math.sin(a) * 16;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.stroke();
-  } else {
-    // 心事寄笺：一个信封
-    ctx.strokeStyle = '#8A6F8E';
-    ctx.lineWidth = 2;
-    rr(42, cy - 11, 30, 22, 4);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(42, cy - 7);
-    ctx.lineTo(57, cy + 5);
-    ctx.lineTo(72, cy - 7);
-    ctx.stroke();
-  }
+  ctx.fillStyle = iconColors[kind] || C.primary;
+  rr(40, cy - 16, 32, 32, 10);
+  ctx.fill();
   ctx.restore();
+  text(iconChars[kind] || '聊', 56, cy + 5, {
+    size: 14,
+    color: '#FFFFFF',
+    weight: 'bold',
+    align: 'center'
+  });
 
-  text(title, 88, y + eh * 0.41, { size: 17, color: C.ink, weight: 'bold' });
-  text(desc, 88, y + eh * 0.68, { size: 11.5, color: C.sub });
+  text(title, 84, y + eh * 0.41, { size: 17, color: C.ink, weight: 'bold' });
+  text(desc, 84, y + eh * 0.68, { size: 11.5, color: C.sub });
   text('›', VW - 42, y + eh * 0.57, { size: 22, color: C.sub, align: 'center' });
 
   addHit(24, y, VW - 48, eh, onTap);
@@ -1535,52 +1512,65 @@ function drawModes() {
   });
 
   const list = DATA.QUIZ_MODES || [];
-  list.forEach(function (m, i) {
-    const y = TOP + 74 + i * 116;
+  // 样式对齐小程序 .mode-card：内边距 16、标题 16、描述 12/行高 19、记录 10、查看入口 10.5 加粗左对齐
+  let y = TOP + 74;
+  list.forEach(function (m) {
+    const saved = readSaved(m.key);
+    const lastText = saved
+      ? saved.type + ' · ' + saved.typeName + ' · ' + formatDuration(saved.duration)
+      : loadLastTime(m.key);
+    const hintLines = wrap(m.hint, VW - 80, 12);
+    const hintLastY = y + 54 + (hintLines.length - 1) * 19;
+    const lastY = hintLastY + 20;
+    const viewY = lastY + 20;
+    const contentBottom = saved ? viewY + 18 : (lastText ? lastY + 18 : hintLastY + 18);
+    const cardH = contentBottom - y;
+
     // 卡片轻投影，与堂内入口保持一致
     ctx.save();
     ctx.shadowColor = 'rgba(150, 108, 74, 0.10)';
     ctx.shadowBlur = 12;
     ctx.shadowOffsetY = 4;
     ctx.fillStyle = C.card;
-    rr(24, y, VW - 48, 102, 18);
+    rr(24, y, VW - 48, cardH, 18);
     ctx.fill();
     ctx.restore();
     ctx.strokeStyle = C.line;
     ctx.lineWidth = 1;
-    rr(24.5, y + 0.5, VW - 49, 101, 18);
+    rr(24.5, y + 0.5, VW - 49, cardH - 1, 18);
     ctx.stroke();
 
-    text(m.name, 42, y + 30, { size: 15.5, color: C.ink, weight: 'bold' });
-    text(m.count + ' 题', VW - 42, y + 30, {
+    text(m.name, 40, y + 30, { size: 16, color: C.ink, weight: 'bold' });
+    text(m.count + ' 题', VW - 40, y + 30, {
       size: 11,
       color: C.primary,
       weight: 'bold',
       align: 'right'
     });
-    text(m.hint, 42, y + 52, { size: 11, color: C.sub });
+    hintLines.forEach(function (line, li) {
+      text(line, 40, y + 54 + li * 19, { size: 12, color: C.sub });
+    });
 
-    addHit(24, y, VW - 48, 102, function () {
+    addHit(24, y, VW - 48, cardH, function () {
       launchQuiz(m.key);
     });
 
-    const saved = readSaved(m.key);
-    const lastText = saved
-      ? saved.type + ' · ' + saved.typeName + ' · ' + formatDuration(saved.duration)
-      : loadLastTime(m.key);
     if (lastText) {
-      text(lastText, 42, y + 72, { size: 9.5, color: '#A2937F' });
+      text(lastText, 40, lastY, { size: 10, color: '#A2937F' });
     }
     if (saved) {
-      text('查看上次结果 ›', VW - 42, y + 72, {
-        size: 9.5,
+      // 查看入口单独一行左对齐，与小程序 .mode-view 一致
+      text('查看上次结果 ›', 40, viewY, {
+        size: 10.5,
         color: C.primary,
-        align: 'right'
+        weight: 'bold'
       });
-      addHit(36, y + 56, 116, 24, function () {
+      addHit(32, viewY - 15, 130, 28, function () {
         viewSaved(m.key);
       });
     }
+
+    y += cardH + 13;
   });
 
   const dis = wrap(DATA.DISCLAIMER, VW - 56, 9);
@@ -2341,31 +2331,43 @@ function drawBfHub() {
     }
   ];
 
-  cards.forEach(function (c, i) {
-    const y = TOP + 74 + i * 148;
+  // 样式对齐小程序 .mode-card：内边距 16、标题 16、描述 12/行高 19、记录 10、查看入口 10.5 加粗左对齐
+  let y = TOP + 74;
+  cards.forEach(function (c) {
+    const hintLines = wrap(c.hint, VW - 80, 12);
+    const hintLastY = y + 54 + (hintLines.length - 1) * 19;
+    const lastY = hintLastY + 20;
+    const viewY = lastY + 20;
+    const cardH = (c.view ? viewY : lastY) + 18 - y;
+
     ctx.save();
     ctx.shadowColor = 'rgba(150, 108, 74, 0.10)';
     ctx.shadowBlur = 12;
     ctx.shadowOffsetY = 4;
     ctx.fillStyle = C.card;
-    rr(24, y, VW - 48, 126, 18);
+    rr(24, y, VW - 48, cardH, 18);
     ctx.fill();
     ctx.restore();
     ctx.strokeStyle = C.line;
     ctx.lineWidth = 1;
-    rr(24.5, y + 0.5, VW - 49, 125, 18);
+    rr(24.5, y + 0.5, VW - 49, cardH - 1, 18);
     ctx.stroke();
 
-    text(c.title, 42, y + 32, { size: 15.5, color: C.ink, weight: 'bold' });
-    text(c.tag, VW - 42, y + 32, { size: 11, color: C.primary, weight: 'bold', align: 'right' });
-    text(c.hint, 42, y + 54, { size: 10.5, color: C.sub });
-    text(c.last, 42, y + 78, { size: 9.5, color: '#A2937F' });
+    text(c.title, 40, y + 30, { size: 16, color: C.ink, weight: 'bold' });
+    text(c.tag, VW - 40, y + 30, { size: 11, color: C.primary, weight: 'bold', align: 'right' });
+    hintLines.forEach(function (line, li) {
+      text(line, 40, y + 54 + li * 19, { size: 12, color: C.sub });
+    });
+    text(c.last, 40, lastY, { size: 10, color: '#A2937F' });
 
-    addHit(24, y, VW - 48, 126, c.open);
+    addHit(24, y, VW - 48, cardH, c.open);
     if (c.view) {
-      text('查看上次结果 ›', VW - 42, y + 106, { size: 9.5, color: C.primary, align: 'right' });
-      addHit(VW - 150, y + 88, 132, 28, c.viewFn);
+      // 查看入口单独一行左对齐，与小程序 .mode-view 一致
+      text('查看上次结果 ›', 40, viewY, { size: 10.5, color: C.primary, weight: 'bold' });
+      addHit(32, viewY - 15, 130, 28, c.viewFn);
     }
+
+    y += cardH + 13;
   });
 
   const dis = wrap(DATA.DISCLAIMER, VW - 56, 9);
@@ -2848,4 +2850,4 @@ if (tt.onShow) {
 }
 
 draw();
-console.log('[心灵解忧店] v3.8.1 启动，接口 ' + CFG.API_BASE);
+console.log('[心灵解忧店] v3.8.2 启动，接口 ' + CFG.API_BASE);
