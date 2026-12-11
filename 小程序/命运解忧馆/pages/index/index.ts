@@ -415,9 +415,29 @@ function bigFiveEntryDesc(): string {
   return '上次：' + saved.topName + '最高 · ' + formatSavedAt(saved.savedAt);
 }
 
+// 背景宫灯的随机节奏：每次启动都换一组时长与负延迟，避免机械重复的摆动与明暗
+function lanternRand(min: number, max: number): string {
+  return (min + Math.random() * (max - min)).toFixed(2) + 's';
+}
+
+const LANTERN_MOTION = {
+  swayDur: lanternRand(5.2, 8.6),
+  swayDelay: '-' + lanternRand(0, 8),
+  glowDur: lanternRand(2.2, 4.2),
+  glowDelay: '-' + lanternRand(0, 4),
+  bodyDur: lanternRand(3, 5.4),
+  bodyDelay: '-' + lanternRand(0, 5)
+};
+
 Page({
   data: {
     screen: 'home' as string,
+    lanternSwayDur: LANTERN_MOTION.swayDur,
+    lanternSwayDelay: LANTERN_MOTION.swayDelay,
+    lanternGlowDur: LANTERN_MOTION.glowDur,
+    lanternGlowDelay: LANTERN_MOTION.glowDelay,
+    lanternBodyDur: LANTERN_MOTION.bodyDur,
+    lanternBodyDelay: LANTERN_MOTION.bodyDelay,
     disclaimer: DISCLAIMER,
     disclaimerShort: DISCLAIMER.slice(0, 22) + '…',
     lobbyGreeting: LOBBY_GREETING,

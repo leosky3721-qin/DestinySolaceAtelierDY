@@ -3,6 +3,11 @@
   <!-- 除首页外统一使用同一张背景图，整屏铺满，内容浮在纸面上 -->
   <view tt:if="{{screen !== 'home'}}" class="page-poster-wrap">
     <image class="page-poster" src="/assets/images/lobby-bg.jpg" mode="widthFix"/>
+    <!-- 右上角宫灯：挂绳为轴摆动，光晕随机明暗，节奏每次启动都不同 -->
+    <view class="lantern" style="animation-duration: {{lanternSwayDur}}; animation-delay: {{lanternSwayDelay}};">
+      <view class="lantern-glow" style="animation-duration: {{lanternGlowDur}}; animation-delay: {{lanternGlowDelay}};"></view>
+      <view class="lantern-body" style="animation-duration: {{lanternBodyDur}}; animation-delay: {{lanternBodyDelay}};"></view>
+    </view>
   </view>
 
   <!-- 店门：整张店面海报铺满，图内已含角花、招牌店面与前景 -->

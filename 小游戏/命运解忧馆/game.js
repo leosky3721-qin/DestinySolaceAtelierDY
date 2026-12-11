@@ -1,4 +1,4 @@
-// 《心灵解忧店》v3.5.0 · 单人叙事版（小游戏 canvas 版）
+// 《心灵解忧店》v3.6.0 · 单人叙事版（小游戏 canvas 版）
 // 玩家是客人；店主由云端 LLM 扮演；「测测性格」分 12 / 93 / 120 题三个版本，
 // 「大五人格」是独立入口，结果用五维雷达图呈现。
 // 合规：只描述当下性格与情绪模式，不做命运、吉凶、未来预测，也不呈现排盘形态。
@@ -252,6 +252,197 @@ function button(label, x, y, w, h, opt) {
   ctx.textBaseline = 'alphabetic';
   if (!disabled && o.onTap) addHit(x, y, w, h, o.onTap);
 }
+// 右上角宫灯的随机扰动：摆动相位固定，阵风与烛火跳变按随机间隔触发
+const lanternMotion = {
+  swayPhase: Math.random() * 6.283,
+  gustPhase: Math.random() * 6.283,
+  gustAt: 0,
+  gustStart: -9999,
+  gustAmp: 0,
+  flickAt: 0,
+  flick: 1
+};
+
+// 古风宫灯：挂绳为轴轻摆，光晕与灯身随烛火明暗，位置与小程序 15vw 宽对齐
+function drawLantern(now) {
+  const w = VW * 0.15;
+  const k = w / 200;
+  const cx = VW - VW * 0.07 - w / 2;
+  const top = VW * 0.008;
+  const t = now / 1000;
+
+  if (now > lanternMotion.gustAt) {
+    lanternMotion.gustAmp = 1.6 + Math.random() * 2.2;
+    lanternMotion.gustStart = now;
+    lanternMotion.gustAt = now + 2600 + Math.random() * 5200;
+  }
+  const gd = (now - lanternMotion.gustStart) / 1000;
+  const gust = lanternMotion.gustAmp * Math.exp(-gd * 1.5) * Math.sin(gd * 2.4);
+
+  if (now > lanternMotion.flickAt) {
+    lanternMotion.flick = 0.62 + Math.random() * 0.4;
+    lanternMotion.flickAt = now + 220 + Math.random() * 900;
+  }
+  const flick = 0.6 * lanternMotion.flick +
+    0.4 * (0.72 + 0.16 * Math.sin(t * 6.1) + 0.08 * Math.sin(t * 13.7));
+
+  const angle = (Math.sin(t * 1.05 + lanternMotion.swayPhase) * 1.5 +
+    Math.sin(t * 0.43 + lanternMotion.gustPhase) * 0.8 + gust) * Math.PI / 180;
+
+  const X = function (v) { return (v - 100) * k; };
+  const Y = function (v) { return v * k; };
+
+  ctx.save();
+  ctx.translate(cx, top);
+  ctx.rotate(angle);
+
+  // 灯光外溢的暖色光晕，随明暗一起呼吸
+  const glowR = 120 * k;
+  const gg = ctx.createRadialGradient(0, Y(145), 0, 0, Y(145), glowR);
+  gg.addColorStop(0, 'rgba(255, 228, 176, ' + (0.40 * flick).toFixed(3) + ')');
+  gg.addColorStop(0.55, 'rgba(255, 190, 112, ' + (0.15 * flick).toFixed(3) + ')');
+  gg.addColorStop(1, 'rgba(255, 180, 100, 0)');
+  ctx.fillStyle = gg;
+  ctx.beginPath();
+  ctx.arc(0, Y(145), glowR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 挂绳与吊环
+  ctx.strokeStyle = '#8A6033';
+  ctx.lineWidth = 3 * k;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, Y(2));
+  ctx.lineTo(0, Y(18));
+  ctx.stroke();
+  ctx.strokeStyle = '#B08544';
+  ctx.lineWidth = 2.6 * k;
+  ctx.beginPath();
+  ctx.arc(0, Y(24), 6 * k, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 上盖
+  const capG = ctx.createLinearGradient(0, Y(36), 0, Y(54));
+  capG.addColorStop(0, '#E7C079');
+  capG.addColorStop(1, '#9A6C2A');
+  ctx.fillStyle = capG;
+  ctx.strokeStyle = '#8A6033';
+  ctx.lineWidth = 1.6 * k;
+  ctx.beginPath();
+  ctx.moveTo(X(60), Y(36));
+  ctx.lineTo(X(140), Y(36));
+  ctx.lineTo(X(132), Y(54));
+  ctx.lineTo(X(68), Y(54));
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#B8873A';
+  rr(X(68), Y(52), 64 * k, 9 * k, 3 * k);
+  ctx.fill();
+
+  // 灯身
+  const bodyG = ctx.createLinearGradient(X(44), Y(61), X(156), Y(219));
+  bodyG.addColorStop(0, '#F2794C');
+  bodyG.addColorStop(0.42, '#D94A31');
+  bodyG.addColorStop(1, '#9E2A20');
+  ctx.beginPath();
+  ctx.moveTo(X(68), Y(61));
+  ctx.bezierCurveTo(X(48), Y(88), X(44), Y(140), X(55), Y(184));
+  ctx.bezierCurveTo(X(61), Y(208), X(76), Y(219), X(100), Y(219));
+  ctx.bezierCurveTo(X(124), Y(219), X(139), Y(208), X(145), Y(184));
+  ctx.bezierCurveTo(X(156), Y(140), X(152), Y(88), X(132), Y(61));
+  ctx.closePath();
+  ctx.fillStyle = bodyG;
+  ctx.fill();
+  ctx.strokeStyle = '#8B2A20';
+  ctx.lineWidth = 2 * k;
+  ctx.stroke();
+
+  // 灯身透光：中心亮度跟随烛火
+  ctx.save();
+  ctx.translate(0, Y(140));
+  ctx.scale(1, 44 / 30);
+  const innerG = ctx.createRadialGradient(0, 0, 0, 0, 0, 30 * k);
+  innerG.addColorStop(0, 'rgba(255, 233, 191, ' + (0.72 * flick).toFixed(3) + ')');
+  innerG.addColorStop(0.6, 'rgba(255, 208, 138, ' + (0.34 * flick).toFixed(3) + ')');
+  innerG.addColorStop(1, 'rgba(255, 192, 116, 0)');
+  ctx.fillStyle = innerG;
+  ctx.beginPath();
+  ctx.arc(0, 0, 30 * k, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 竹骨
+  ctx.strokeStyle = 'rgba(246, 201, 137, 0.5)';
+  ctx.lineWidth = 1.5 * k;
+  ctx.beginPath();
+  ctx.moveTo(0, Y(61));
+  ctx.lineTo(0, Y(219));
+  const rib = [[85, 63, 70, 100, 68, 176, 84, 215],
+    [115, 63, 130, 100, 132, 176, 116, 215],
+    [73, 69, 56, 104, 54, 176, 72, 212],
+    [127, 69, 144, 104, 146, 176, 128, 212]];
+  rib.forEach(function (r) {
+    ctx.moveTo(X(r[0]), Y(r[1]));
+    ctx.bezierCurveTo(X(r[2]), Y(r[3]), X(r[4]), Y(r[5]), X(r[6]), Y(r[7]));
+  });
+  ctx.stroke();
+
+  // 上下箍线
+  ctx.strokeStyle = 'rgba(248, 220, 164, 0.45)';
+  ctx.lineWidth = 1.3 * k;
+  ctx.beginPath();
+  ctx.moveTo(X(56), Y(104));
+  ctx.bezierCurveTo(X(86), Y(114), X(114), Y(114), X(144), Y(104));
+  ctx.moveTo(X(52), Y(168));
+  ctx.bezierCurveTo(X(86), Y(180), X(114), Y(180), X(148), Y(168));
+  ctx.stroke();
+
+  // 下盖
+  ctx.fillStyle = '#B8873A';
+  rr(X(68), Y(217), 64 * k, 10 * k, 3 * k);
+  ctx.fill();
+  ctx.fillStyle = capG;
+  ctx.strokeStyle = '#8A6033';
+  ctx.lineWidth = 1.6 * k;
+  ctx.beginPath();
+  ctx.moveTo(X(62), Y(227));
+  ctx.lineTo(X(138), Y(227));
+  ctx.lineTo(X(128), Y(242));
+  ctx.lineTo(X(72), Y(242));
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 流苏
+  ctx.strokeStyle = '#C9A24A';
+  ctx.lineWidth = 2.2 * k;
+  ctx.beginPath();
+  ctx.moveTo(0, Y(242));
+  ctx.lineTo(0, Y(256));
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(191, 58, 43, 0.95)';
+  ctx.beginPath();
+  ctx.moveTo(X(90), Y(256));
+  ctx.lineTo(X(110), Y(256));
+  ctx.lineTo(X(115), Y(318));
+  ctx.quadraticCurveTo(0, Y(330), X(85), Y(318));
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(233, 169, 78, 0.7)';
+  ctx.lineWidth = 1.3 * k;
+  ctx.beginPath();
+  ctx.moveTo(X(94), Y(258));
+  ctx.lineTo(X(94), Y(318));
+  ctx.moveTo(0, Y(258));
+  ctx.lineTo(0, Y(324));
+  ctx.moveTo(X(106), Y(258));
+  ctx.lineTo(X(106), Y(318));
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 // 除首页外的统一背景：堂内背景图按宽度铺满、顶部对齐，底部纸色兜底
 function background() {
   ctx.fillStyle = '#F9ECE4';
@@ -260,6 +451,7 @@ function background() {
   if (IMG.lobby) {
     const bh = (VW * IMG.lobby.height) / IMG.lobby.width;
     ctx.drawImage(IMG.lobby, 0, 0, VW, bh);
+    drawLantern(Date.now());
     return;
   }
 
@@ -274,6 +466,7 @@ function background() {
     const y = ((i * 53) % Math.round(VH)) + 0.5;
     ctx.fillRect(0, y, VW, 1);
   }
+  drawLantern(Date.now());
 }
 function avatar(cx, cy, r, color, label) {
   ctx.fillStyle = color;
@@ -2038,6 +2231,28 @@ function drawBigFiveResult() {
   });
 }
 
+// 宫灯动效：仅非首页需要连续重绘，约 20fps；回到首页或切后台立即停止
+let lanternTimer = null;
+function syncLanternLoop() {
+  if (state.screen === 'home') {
+    if (lanternTimer != null) {
+      clearTimeout(lanternTimer);
+      lanternTimer = null;
+    }
+    return;
+  }
+  if (lanternTimer != null) return;
+  const tick = function () {
+    if (state.screen === 'home') {
+      lanternTimer = null;
+      return;
+    }
+    lanternTimer = setTimeout(tick, 50);
+    draw();
+  };
+  lanternTimer = setTimeout(tick, 50);
+}
+
 // ---------- 渲染与触控 ----------
 function draw() {
   ctx.setTransform(DPR * scale, 0, 0, DPR * scale, 0, 0);
@@ -2051,6 +2266,7 @@ function draw() {
   else if (state.screen === 'bigfiveResult') drawBigFiveResult();
   else if (state.screen === 'letter') drawLetter();
   else if (state.screen === 'letterSent') drawLetterSent();
+  syncLanternLoop();
 }
 
 tt.onTouchStart(function (e) {
@@ -2105,6 +2321,15 @@ if (tt.onTouchCancel) {
   });
 }
 
+if (tt.onHide) {
+  tt.onHide(function () {
+    if (lanternTimer != null) {
+      clearTimeout(lanternTimer);
+      lanternTimer = null;
+    }
+  });
+}
+
 if (tt.onShow) {
   tt.onShow(function () {
     draw();
@@ -2112,4 +2337,4 @@ if (tt.onShow) {
 }
 
 draw();
-console.log('[心灵解忧店] v3.5.0 启动，接口 ' + CFG.API_BASE);
+console.log('[心灵解忧店] v3.6.0 启动，接口 ' + CFG.API_BASE);

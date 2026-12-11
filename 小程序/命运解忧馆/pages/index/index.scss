@@ -41,6 +41,83 @@ $gold: #b78a2e;
   width: 100%;
 }
 
+/* 右上角宫灯：外层以挂绳为轴摇摆，内层光晕单独做明暗呼吸 */
+.lantern {
+  position: absolute;
+  right: 0.1vw;
+  top: 0.8vw;
+  width: 15vw;
+  height: 25.5vw;
+  transform-origin: 50% 2%;
+  animation-name: lantern-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-duration: 6.8s;
+}
+
+.lantern-body {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background-image: $svg-lantern;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  animation-name: lantern-breathe;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-duration: 3.6s;
+}
+
+/* 灯光外溢的暖色光晕，明暗幅度比灯身更大，像烛火被风吹 */
+.lantern-glow {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  width: 200%;
+  height: 130%;
+  margin-left: -100%;
+  margin-top: -65%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 216, 152, 0.55) 0%, rgba(255, 190, 112, 0.22) 45%, rgba(255, 180, 100, 0) 72%);
+  animation-name: lantern-flicker;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-duration: 2.4s;
+}
+
+@keyframes lantern-sway {
+  0% { transform: rotate(0deg); }
+  16% { transform: rotate(1.9deg); }
+  29% { transform: rotate(0.6deg); }
+  42% { transform: rotate(-1.4deg); }
+  56% { transform: rotate(-2.3deg); }
+  68% { transform: rotate(-0.8deg); }
+  79% { transform: rotate(1.1deg); }
+  90% { transform: rotate(2deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes lantern-breathe {
+  0%, 100% { opacity: 1; }
+  23% { opacity: 0.9; }
+  41% { opacity: 1; }
+  58% { opacity: 0.86; }
+  76% { opacity: 0.97; }
+}
+
+@keyframes lantern-flicker {
+  0%, 100% { opacity: 0.55; }
+  14% { opacity: 0.82; }
+  26% { opacity: 0.5; }
+  38% { opacity: 0.88; }
+  52% { opacity: 0.6; }
+  64% { opacity: 0.8; }
+  77% { opacity: 0.48; }
+  88% { opacity: 0.75; }
+}
+
 /* 插画与内容分层：文字和卡片始终在插画之上 */
 .chat-head,
 .chat-meta,

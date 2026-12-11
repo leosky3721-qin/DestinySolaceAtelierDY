@@ -8,8 +8,10 @@ const root = path.resolve(__dirname, '..');
 const svgDir = path.join(root, 'assets', 'svg');
 const outFile = path.join(root, 'pages', 'index', 'svg-vars.scss');
 
-// 当前无启用的 SVG 变量。新增条目时在此添加 [变量名, 文件名]。
-const entries = [];
+// 除首页统一背景右上角挂的宫灯；明暗与摇摆由 CSS 动画驱动。
+const entries = [
+  ['lantern', 'lantern.svg']
+];
 
 const lines = [
   '// 本文件由 scripts/build-svg-css.js 根据 assets/svg/*.svg 生成，请勿手动修改。',
