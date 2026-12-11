@@ -188,6 +188,19 @@ function rr(x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, rad);
   ctx.closePath();
 }
+// 五角星路径：人格问卷「同意程度」的刻度，替代原来的圆点
+function starPath(cx, cy, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.45;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const px = cx + Math.cos(a) * rad;
+    const py = cy + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
 // 纸条质感：上下微渐变的暖白，代替纯色
 function paperStrip(x, y, w, h, r) {
   const g = ctx.createLinearGradient(0, y, 0, y + h);
@@ -1049,7 +1062,9 @@ function sendChat(textValue) {
       // 数据库不可用时，服务端仍可用这份最近上下文
       messages: history,
       // 最近一次测试结果：让店主按这个人的性格调整语气
-      personality: latestPersonality()
+      personality: latestPersonality(),
+      // 最近投进信箱的心事，让店主能自然接起信里的话
+      letters: recentLetters()
     },
     function (err, d) {
       state.busy = false;
@@ -1182,6 +1197,29 @@ function latestPersonality() {
   };
 }
 
+// 信箱里最近 10 封心事：聊天时一并带给店主，作为接话的素材
+function recentLetters() {
+  const out = [];
+  try {
+    const raw = tt.getStorageSync('destiny_letters');
+    let list = [];
+    if (Array.isArray(raw)) list = raw;
+    else if (typeof raw === 'string' && raw) list = JSON.parse(raw);
+    list.slice(-10).forEach(function (l) {
+      const content = String((l && l.content) || '').trim();
+      if (!content) return;
+      out.push({
+        tag: String((l && l.tag) || '').slice(0, 4),
+        // 单封只带上限 200 字，避免把长信整段塞进 prompt
+        content: content.slice(0, 200)
+      });
+    });
+  } catch (e) {
+    // 读取失败时当作没有信件
+  }
+  return out;
+}
+
 function getModeMeta(mode) {
   const list = DATA.QUIZ_MODES || [];
   for (let i = 0; i < list.length; i++) {
@@ -1302,7 +1340,8 @@ function saveLetter(tag, content) {
     if (Array.isArray(raw)) list = raw;
     else if (typeof raw === 'string' && raw) list = JSON.parse(raw);
     list.push({ tag: tag, content: content, at: Date.now() });
-    tt.setStorageSync('destiny_letters', JSON.stringify(list.slice(-20)));
+    // 只保留最近 10 封，聊天时按这个上限带给店主
+    tt.setStorageSync('destiny_letters', JSON.stringify(list.slice(-10)));
   } catch (e) {
     // 存储不可用时只在本局有效
   }
@@ -1408,7 +1447,7 @@ function drawLetter() {
     tx += tagW + gap;
   });
 
-  text('信只留在这台设备上，不会发给别人', VW / 2, VH - 122, {
+  text('信只留在本机；和店主聊天时，最近几封会一并带上', VW / 2, VH - 122, {
     size: 9.5,
     color: '#A2937F',
     align: 'center'
@@ -1459,7 +1498,7 @@ function drawLetterSent() {
       align: 'center'
     });
   });
-  text('这封信只留在这台设备上，不会发给别人。', VW / 2, TOP + 234 + lines.length * 24 + 20, {
+  text('这封信留在本机；和店主聊天时，最近几封会一并带上。', VW / 2, TOP + 234 + lines.length * 24 + 20, {
     size: 10,
     color: '#A2937F',
     align: 'center'
@@ -2051,8 +2090,7 @@ function drawBigFive() {
     ctx.stroke();
 
     for (let d = 0; d < 5; d++) {
-      ctx.beginPath();
-      ctx.arc(48 + d * 16, y + 27, 4, 0, Math.PI * 2);
+      starPath(48 + d * 16, y + 27, 5.2);
       ctx.fillStyle = d < opt.value ? C.primary : '#E7DACB';
       ctx.fill();
     }
@@ -2564,8 +2602,7 @@ function drawGuofengQuiz() {
     ctx.stroke();
 
     for (let d = 0; d < 5; d++) {
-      ctx.beginPath();
-      ctx.arc(48 + d * 16, y + 25, 4, 0, Math.PI * 2);
+      starPath(48 + d * 16, y + 25, 5.2);
       ctx.fillStyle = d < opt.value ? C.primary : '#E7DACB';
       ctx.fill();
     }

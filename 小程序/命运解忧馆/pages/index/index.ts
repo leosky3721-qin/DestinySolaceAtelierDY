@@ -338,6 +338,29 @@ function latestPersonality(): Record<string, unknown> | null {
   };
 }
 
+// 信箱里最近 10 封心事：聊天时一并带给店主，作为接话的素材
+function recentLetters(): Array<{ tag: string; content: string }> {
+  const out: Array<{ tag: string; content: string }> = [];
+  try {
+    const raw = tt.getStorageSync('destiny_letters');
+    let list: Array<Record<string, unknown>> = [];
+    if (Array.isArray(raw)) list = raw;
+    else if (typeof raw === 'string' && raw) list = JSON.parse(raw);
+    list.slice(-10).forEach((l) => {
+      const content = String((l && l.content) || '').trim();
+      if (!content) return;
+      out.push({
+        tag: String((l && l.tag) || '').slice(0, 4),
+        // 单封只带上限 200 字，避免把长信整段塞进 prompt
+        content: content.slice(0, 200)
+      });
+    });
+  } catch (e) {
+    // 读取失败时当作没有信件
+  }
+  return out;
+}
+
 function functionLevel(pct: number): string {
   if (pct >= 18) return '强';
   if (pct >= 10) return '中';
@@ -676,7 +699,9 @@ Page({
       sessionId: sessionId,
       message: content,
       messages: history,
-      personality: latestPersonality()
+      personality: latestPersonality(),
+      // 最近投进信箱的心事，让店主能自然接起信里的话
+      letters: recentLetters()
     })
       .then((d: any) => {
         if (d.sessionId) sessionId = d.sessionId;
@@ -1089,7 +1114,8 @@ Page({
       if (Array.isArray(raw)) list = raw;
       else if (typeof raw === 'string' && raw) list = JSON.parse(raw);
       list.push({ tag: tag, content: text, at: Date.now() });
-      tt.setStorageSync('destiny_letters', JSON.stringify(list.slice(-20)));
+      // 只保留最近 10 封，聊天时按这个上限带给店主
+      tt.setStorageSync('destiny_letters', JSON.stringify(list.slice(-10)));
     } catch (e) {
       // 存储不可用时只在本局有效
     }

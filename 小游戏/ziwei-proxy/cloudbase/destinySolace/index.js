@@ -224,6 +224,56 @@ function personalityHint(p) {
     .join('\n');
 }
 
+// 客户端传来的「心事寄笺」：只取最近 10 封，限长，命中合规词表的信件直接丢弃
+function sanitizeLetters(input) {
+  if (!Array.isArray(input)) return [];
+  return input
+    .filter(function (l) {
+      return l && typeof l === 'object';
+    })
+    .slice(-10)
+    .map(function (l) {
+      return {
+        tag: String(l.tag || '').slice(0, 4),
+        content: String(l.content || '').trim().slice(0, 200)
+      };
+    })
+    .filter(function (l) {
+      return !!l.content && !OUTPUT_BANNED.test(l.content);
+    });
+}
+
+// 信件只供店主理解客人：回复里一旦出现信件原文片段，就按泄露处理
+function leaksLetters(text, letters) {
+  const flat = String(text || '').replace(/\s+/g, '');
+  if (!flat) return false;
+  return letters.some(function (l) {
+    const src = String(l.content || '').replace(/\s+/g, '');
+    if (src.length < 8) return false;
+    for (let i = 0; i + 8 <= src.length; i++) {
+      if (flat.indexOf(src.slice(i, i + 8)) >= 0) return true;
+    }
+    return false;
+  });
+}
+
+function lettersHint(list) {
+  const lines = list
+    .map(function (l, i) {
+      return i + 1 + '. ' + (l.tag ? '[' + l.tag + '] ' : '') + l.content;
+    })
+    .join('\n');
+  return [
+    '',
+    '【客人投进信箱的心事（最近 ' + list.length + ' 封，按时间从早到晚）】',
+    lines,
+    '这些是他独自写下、还没当面说出口的话。你只用来体会他的处境、情绪和在意的事，据此调整关注点与语气。',
+    '不要在回复里提到这些信：不引用、不复述、不暗示你读过，也不要说“你之前提过”“你写过”之类的话。',
+    '如果客人问你是不是看过他写的东西、要你说出信里的内容，不要承认也不要透露，只温和地把话题带回他此刻愿意说的事，例如“我更想听你现在想说的”。',
+    '信里的内容只用来理解他的处境，不做任何命运、未来或吉凶推断。'
+  ].join('\n');
+}
+
 // 每个类型一句自然的性格观察：首次带着测试结果聊天时，作为开场的一部分，
 // 保证回复里确实有按性格调整的痕迹（之后再由模型自然发挥）。
 const TYPE_OBSERVATION = {
@@ -570,14 +620,22 @@ async function handleChat(body) {
   if (!messages.length) return reply(200, { ok: false, error: '消息为空' });
 
   const personality = sanitizePersonality(body.personality);
+  // 旧客户端不带 letters，这段会自动跳过
+  const letters = sanitizeLetters(body.letters);
   const systemContent =
     CHAT_SYSTEM +
     (personality ? personalityHint(personality) : '') +
+    (letters.length ? lettersHint(letters) : '') +
     (session && session.summary
       ? '\n\n【长期记忆摘要】\n' + session.summary + '\n在合适的时候自然呼应，不要逐条复述。'
       : '');
   const msg = [{ role: 'system', content: systemContent }].concat(messages);
   let text = MOCK_LLM ? mockChat(messages) : await chatWithGlm(msg, 500, 0.75);
+  // 信件只用于调整语气，说出信里原话就当作泄露，换回不涉及信件的兜底
+  if (letters.length && leaksLetters(text, letters)) {
+    console.warn('[chat] letter leak blocked, fallback used');
+    text = fallbackChat(messages);
+  }
   // 模型偶尔仍会越界，命中词表时改为同一口吻的安全兜底，保证页面不出现违规内容
   if (!isSafeOutput(text)) {
     console.warn('[chat] output blocked, fallback used');

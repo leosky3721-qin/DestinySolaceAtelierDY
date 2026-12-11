@@ -302,7 +302,7 @@
     </view>
 
     <view class="letter-send" hover-class="btn-pressed" bindtap="submitLetter">投入信箱</view>
-    <view class="letter-note">信只留在这台设备上，不会发给别人</view>
+    <view class="letter-note">信只留在本机；和店主聊天时，最近几封会一并带上</view>
     <view class="disclaimer letter-disclaimer">{{disclaimer}}</view>
   </view>
 
@@ -310,7 +310,7 @@
     <view class="letter-sent-mark">信</view>
     <view class="letter-sent-title">信已投入信箱</view>
     <view class="letter-sent-text">关于「{{letterSentTag}}」的心事，已经替你收好。写出来，本身就是一种安放。</view>
-    <view class="letter-sent-note">这封信只留在这台设备上，不会发给别人。</view>
+    <view class="letter-sent-note">这封信留在本机；和店主聊天时，最近几封会一并带上。</view>
 
     <view class="letter-sent-actions">
       <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryLetter">再写一封</view>
@@ -403,7 +403,7 @@
       bindtap="answerGuofeng"
     >
       <view class="bf-scale">
-        <view tt:for="{{gfScale}}" tt:for-item="dot" tt:key="*this" class="bf-scale-dot {{dot <= item.value ? 'on' : ''}}"></view>
+        <text tt:for="{{gfScale}}" tt:for-item="dot" tt:key="*this" class="bf-scale-dot {{dot <= item.value ? 'on' : ''}}">★</text>
       </view>
       <text class="bf-opt-label">{{item.label}}</text>
     </view>
@@ -499,7 +499,7 @@
       bindtap="answerBigFive"
     >
       <view class="bf-scale">
-        <view tt:for="{{bfScale}}" tt:for-item="dot" tt:key="*this" class="bf-scale-dot {{dot <= item.value ? 'on' : ''}}"></view>
+        <text tt:for="{{bfScale}}" tt:for-item="dot" tt:key="*this" class="bf-scale-dot {{dot <= item.value ? 'on' : ''}}">★</text>
       </view>
       <text class="bf-opt-label">{{item.label}}</text>
     </view>
