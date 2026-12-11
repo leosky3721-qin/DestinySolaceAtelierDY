@@ -1,0 +1,9 @@
+{
+  "name": "destiny-solace-atelier",
+  "private": true,
+  "version": "1.0.0",
+  "description": "EdgeOne Pages 静态页 + 云函数统一后端",
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.2.1"
+  }
+}

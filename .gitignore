@@ -1,0 +1,4 @@
+# 根目录只放 EdgeOne Pages 的部署入口与云函数依赖，依赖目录不提交
+node_modules/
+.env
+.env.local
