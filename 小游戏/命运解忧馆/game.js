@@ -267,7 +267,8 @@ const lanternMotion = {
 function drawLantern(now) {
   const w = VW * 0.15;
   const k = w / 200;
-  const cx = VW - VW * 0.07 - w / 2;
+  // 与小程保持一致：右边距 0.1vw（几乎贴边）、顶部 0.8vw、宽 15vw
+  const cx = VW - VW * 0.001 - w / 2;
   const top = VW * 0.008;
   const t = now / 1000;
 
