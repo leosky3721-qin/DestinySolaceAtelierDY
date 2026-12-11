@@ -1,7 +1,7 @@
 // 《心灵解忧店》v4.1 · 单人叙事版（抖音小程序版）
-// 玩家是客人；店主由云端 LLM 扮演；「测测性格」分 12 / 93 / 120 题三个版本，
+// 玩家是客人；店主由云端 LLM 扮演；「国风MBTI」分 12 / 93 / 120 题三个版本，
 // 120 题深度版额外统计八种认知功能的使用倾向（Ti / Ne 等）。
-// 「大五人格」是独立入口、独立计分、独立结果页，用五维雷达图呈现。
+// 「大五人格」是独立入口，分现代版（五维雷达图）与国风版（十天干日主）两种。
 // 合规：只描述当下性格与情绪模式，不做命运、吉凶、未来预测，也不呈现排盘形态。
 // 本文件不含任何密钥，接口地址见 config.ts。
 
@@ -21,6 +21,8 @@ import { QUIZ_93 } from '../../quiz-standard';
 import { QUIZ_120 } from '../../quiz-deep';
 import { BF_OPTIONS, BF_QUESTIONS, computeBigFive } from '../../bigfive';
 import type { BfDimensionResult, BfQuestion } from '../../bigfive';
+import { GF_OPTIONS, GF_QUESTIONS, GF_SHICHEN, clampBirth, computeGuofeng } from '../../guofeng';
+import type { GfDimResult, GfQuestion, GfResult } from '../../guofeng';
 import { API_BASE, TIMEOUT } from '../../config';
 
 interface Msg {
@@ -70,7 +72,7 @@ interface ScrollEvent {
 }
 
 interface DatasetEvent {
-  currentTarget: { dataset: { text?: string; mode?: string; index?: string } };
+  currentTarget: { dataset: { text?: string; mode?: string; index?: string; key?: string; choice?: string } };
 }
 
 interface ValueDatasetEvent {
@@ -87,6 +89,20 @@ interface SavedBigFive {
   lowName: string;
   duration: number;
   savedAt: number;
+}
+
+interface SavedGuofeng extends GfResult {
+  duration: number;
+  savedAt: number;
+}
+
+interface HubCard {
+  key: string;
+  name: string;
+  tag: string;
+  hint: string;
+  last: string;
+  saved: boolean;
 }
 
 interface ModeCard {
@@ -121,6 +137,9 @@ let currentBank: QuizQuestion[] = QUIZ;
 let quizStartAt = 0;
 let bfAnswers: number[] = [];
 let bfStartAt = 0;
+let gfBirth = { y: 1995, m: 8, d: 17, hour: -1 };
+let gfAnswers: number[] = [];
+let gfStartAt = 0;
 
 function getPlayerId(): string {
   if (playerId) return playerId;
@@ -270,6 +289,25 @@ function saveBigFive(saved: SavedBigFive): void {
   }
 }
 
+function readSavedGuofeng(): SavedGuofeng | null {
+  try {
+    const raw = tt.getStorageSync('destiny_guofeng_result');
+    const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!data || !data.stemName || !data.core) return null;
+    return data as SavedGuofeng;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveGuofeng(saved: SavedGuofeng): void {
+  try {
+    tt.setStorageSync('destiny_guofeng_result', JSON.stringify(saved));
+  } catch (e) {
+    // 存储不可用时只在本局有效
+  }
+}
+
 function formatSavedAt(ts: number): string {
   if (!ts) return '';
   const d = new Date(ts);
@@ -405,14 +443,26 @@ function bfQuizPct(step: number): string {
   return Math.max(5, (100 * step) / total).toFixed(1) + '%';
 }
 
+function gfQuizPct(step: number): string {
+  const total = GF_QUESTIONS.length || 1;
+  return Math.max(5, (100 * step) / total).toFixed(1) + '%';
+}
+
 function countAnswers(): number {
   return currentAnswers.filter((a) => a === 'a' || a === 'b').length;
 }
 
 function bigFiveEntryDesc(): string {
-  const saved = readSavedBigFive();
-  if (!saved) return '20 题，看五种性格底色';
-  return '上次：' + saved.topName + '最高 · ' + formatSavedAt(saved.savedAt);
+  const modern = readSavedBigFive();
+  const gf = readSavedGuofeng();
+  if (modern && gf) return '现代版 / 国风版 · 都测过了';
+  if (modern) return '现代版测过 · 国风版待测';
+  if (gf) return '国风版测过 · 现代版待测';
+  return '现代版 20 题 / 国风版日主';
+}
+
+function dateText(y: number, m: number, d: number): string {
+  return y + ' 年 ' + m + ' 月 ' + d + ' 日';
 }
 
 // 背景宫灯的随机节奏：每次启动都换一组时长与负延迟，避免机械重复的摆动与明暗
@@ -448,7 +498,7 @@ Page({
     inputFocus: false,
     chatAway: false,
     scrollIntoView: '',
-    chatRetain: 100,
+    chatRetain: 1000,
     quizIndex: 0,
     quizStep: 1,
     quizTotal: QUIZ.length,
@@ -483,6 +533,31 @@ Page({
     bfTop: '',
     bfDuration: '',
     bfSavedText: '',
+    bfHubCards: [] as HubCard[],
+    gfToday: '',
+    gfDate: '',
+    gfDateText: '',
+    gfHourOptions: ['不填'].concat(GF_SHICHEN),
+    gfHourIndex: 0,
+    gfIndex: 0,
+    gfStep: 1,
+    gfTotal: GF_QUESTIONS.length,
+    gfAnswered: 0,
+    gfPct: '5%',
+    gfQuestion: GF_QUESTIONS[0] as GfQuestion,
+    gfOptions: GF_OPTIONS,
+    gfScale: [1, 2, 3, 4, 5],
+    gfName: '',
+    gfSub: '',
+    gfKeywords: [] as string[],
+    gfBirthText: '',
+    gfDuration: '',
+    gfSavedText: '',
+    gfCore: '',
+    gfStrength: '',
+    gfWatch: '',
+    gfAdvice: '',
+    gfDims: [] as GfDimResult[],
     letterTags: LETTER_TAGS,
     letterTag: 0,
     letterDraft: '',
@@ -518,7 +593,7 @@ Page({
         if (this.data.screen !== 'chat') return;
         if (!d || !d.messages || !d.messages.length) return;
         if (d.sessionId) sessionId = d.sessionId;
-        const retain = d.retain || 100;
+        const retain = d.retain || 1000;
         const messages: Msg[] = d.messages.map((m: any) => ({
           role: m.role,
           content: m.content
@@ -798,7 +873,193 @@ Page({
   },
 
   goBigFive: function () {
-    this.launchBigFive();
+    const modern = readSavedBigFive();
+    const gf = readSavedGuofeng();
+    const cards: HubCard[] = [
+      {
+        key: 'modern',
+        name: '现代版大五人格',
+        tag: '20 题',
+        hint: '五个维度各四题，结果用雷达图看长短板',
+        last: modern ? '上次：' + modern.topName + '最高 · ' + formatSavedAt(modern.savedAt) : '还没测过',
+        saved: !!modern
+      },
+      {
+        key: 'guofeng',
+        name: '国风版大五人格',
+        tag: '日主 · 20 题',
+        hint: '按生辰定日主，十天干对应十种气质，再答 20 题看五行强弱',
+        last: gf ? '上次：' + gf.stemName + ' · ' + formatSavedAt(gf.savedAt) : '还没测过',
+        saved: !!gf
+      }
+    ];
+    this.setData({ screen: 'bigfiveHub', bfHubCards: cards, bfEntryDesc: bigFiveEntryDesc() });
+  },
+
+  backBfHub: function () {
+    this.goBigFive();
+  },
+
+  openBfHubCard: function (e: DatasetEvent) {
+    const key = e.currentTarget.dataset.key || 'modern';
+    if (key === 'guofeng') this.goGuofengForm();
+    else this.launchBigFive();
+  },
+
+  viewBfHubSaved: function (e: DatasetEvent) {
+    const key = e.currentTarget.dataset.key || 'modern';
+    if (key === 'guofeng') this.viewSavedGuofeng();
+    else this.viewSavedModern();
+  },
+
+  viewSavedModern: function () {
+    const saved = readSavedBigFive();
+    if (!saved) return;
+    this.setData(
+      {
+        screen: 'bigfiveResult',
+        bfDims: saved.dims,
+        bfSummary: saved.summary,
+        bfTop: saved.topName + '最突出',
+        bfDuration: formatDuration(saved.duration),
+        bfSavedText: '已保存 ' + formatSavedAt(saved.savedAt)
+      },
+      () => {
+        setTimeout(() => this.drawBfRadar(), 60);
+      }
+    );
+  },
+
+  viewSavedGuofeng: function () {
+    const saved = readSavedGuofeng();
+    if (!saved) return;
+    this.showGuofengResult(saved, formatDuration(saved.duration), saved.savedAt);
+  },
+
+  goGuofengForm: function () {
+    const now = new Date();
+    const safe = clampBirth(gfBirth.y, gfBirth.m, gfBirth.d);
+    gfBirth = { y: safe.y, m: safe.m, d: safe.d, hour: gfBirth.hour };
+    this.setData({
+      screen: 'guofeng',
+      gfToday: now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2),
+      gfDate: safe.y + '-' + ('0' + safe.m).slice(-2) + '-' + ('0' + safe.d).slice(-2),
+      gfDateText: dateText(safe.y, safe.m, safe.d),
+      gfHourIndex: gfBirth.hour + 1
+    });
+  },
+
+  onGfDate: function (e: InputEvent) {
+    const parts = String(e.detail.value || '').split('-');
+    const y = Number(parts[0] || 0);
+    const m = Number(parts[1] || 0);
+    const d = Number(parts[2] || 0);
+    const safe = clampBirth(y, m, d);
+    gfBirth = { y: safe.y, m: safe.m, d: safe.d, hour: gfBirth.hour };
+    this.setData({
+      gfDate: safe.y + '-' + ('0' + safe.m).slice(-2) + '-' + ('0' + safe.d).slice(-2),
+      gfDateText: dateText(safe.y, safe.m, safe.d)
+    });
+  },
+
+  onGfHour: function (e: InputEvent) {
+    const idx = Number(e.detail.value || 0);
+    gfBirth.hour = idx - 1;
+    this.setData({ gfHourIndex: idx });
+  },
+
+  startGuofeng: function () {
+    gfAnswers = [];
+    gfStartAt = Date.now();
+    this.setData({
+      screen: 'guofengQuiz',
+      gfIndex: 0,
+      gfStep: 1,
+      gfAnswered: 0,
+      gfPct: gfQuizPct(1),
+      gfQuestion: GF_QUESTIONS[0]
+    });
+  },
+
+  answerGuofeng: function (e: ValueDatasetEvent) {
+    const value = Number(e.currentTarget.dataset.value || 0);
+    if (value < 1 || value > 5) return;
+    const idx = this.data.gfIndex;
+    gfAnswers[idx] = value;
+    if (idx < GF_QUESTIONS.length - 1) {
+      const next = idx + 1;
+      this.setData({
+        gfIndex: next,
+        gfStep: next + 1,
+        gfAnswered: gfAnswers.filter((a) => a > 0).length,
+        gfPct: gfQuizPct(next + 1),
+        gfQuestion: GF_QUESTIONS[next]
+      });
+      return;
+    }
+    this.submitGuofeng();
+  },
+
+  prevGuofeng: function () {
+    const idx = this.data.gfIndex;
+    if (idx <= 0) return;
+    const prev = idx - 1;
+    gfAnswers[prev] = 0;
+    this.setData({
+      gfIndex: prev,
+      gfStep: prev + 1,
+      gfAnswered: gfAnswers.filter((a) => a > 0).length,
+      gfPct: gfQuizPct(prev + 1),
+      gfQuestion: GF_QUESTIONS[prev]
+    });
+  },
+
+  submitGuofeng: function () {
+    const answers = gfAnswers.slice(0, GF_QUESTIONS.length);
+    const seconds = gfStartAt ? Math.round((Date.now() - gfStartAt) / 1000) : 0;
+    const duration = Math.max(1, seconds);
+    const result = computeGuofeng(gfBirth, answers);
+    const savedAt = Date.now();
+    saveGuofeng({
+      stemKey: result.stemKey,
+      stemName: result.stemName,
+      stemChar: result.stemChar,
+      element: result.element,
+      yinYang: result.yinYang,
+      keywords: result.keywords,
+      core: result.core,
+      strength: result.strength,
+      watch: result.watch,
+      advice: result.advice,
+      birthText: result.birthText,
+      dims: result.dims,
+      duration: duration,
+      savedAt: savedAt
+    });
+    this.showGuofengResult(result, formatDuration(duration), savedAt);
+  },
+
+  retryGuofeng: function () {
+    this.goGuofengForm();
+  },
+
+  showGuofengResult: function (result: GfResult, duration: string, savedAt: number) {
+    this.setData({
+      screen: 'guofengResult',
+      gfName: result.stemName,
+      gfSub: result.yinYang + result.element + ' · 日主' + result.stemChar,
+      gfKeywords: result.keywords,
+      gfBirthText: result.birthText,
+      gfDuration: duration,
+      gfSavedText: savedAt ? '已保存 ' + formatSavedAt(savedAt) : '',
+      gfCore: result.core,
+      gfStrength: result.strength,
+      gfWatch: result.watch,
+      gfAdvice: result.advice,
+      gfDims: result.dims || []
+    }, () => {
+      setTimeout(() => this.drawGfRadar(), 60);
+    });
   },
 
   goLetter: function () {
@@ -925,6 +1186,98 @@ Page({
     const query = (tt as any).createSelectorQuery();
     query
       .select('#bfRadar')
+      .fields({ node: true, size: true })
+      .exec((res: any[]) => {
+        const info = res && res[0];
+        if (!info || !info.node || !info.width) return;
+        const canvas = info.node;
+        const ctx = canvas.getContext('2d');
+        const dpr = tt.getSystemInfoSync().pixelRatio || 2;
+        const w = info.width;
+        const h = info.height;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const cx = w / 2;
+        const cy = h / 2 + 4;
+        const R = Math.min(w, h) / 2 - 46;
+        const N = 5;
+        const point = (i: number, ratio: number): number[] => {
+          const a = -Math.PI / 2 + (i * Math.PI * 2) / N;
+          return [cx + Math.cos(a) * R * ratio, cy + Math.sin(a) * R * ratio];
+        };
+
+        // 网格与轴
+        for (let ring = 1; ring <= 5; ring++) {
+          const ratio = ring / 5;
+          ctx.beginPath();
+          for (let i = 0; i < N; i++) {
+            const p = point(i, ratio);
+            if (i === 0) ctx.moveTo(p[0], p[1]);
+            else ctx.lineTo(p[0], p[1]);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = ring === 5 ? '#dccbb8' : '#e7dacb';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        for (let i = 0; i < N; i++) {
+          const p = point(i, 1);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(p[0], p[1]);
+          ctx.strokeStyle = '#efe4d6';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        // 数据多边形
+        ctx.beginPath();
+        dims.forEach((d, i) => {
+          const p = point(i, Math.max(0.04, d.pct / 100));
+          if (i === 0) ctx.moveTo(p[0], p[1]);
+          else ctx.lineTo(p[0], p[1]);
+        });
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(196, 106, 63, 0.18)';
+        ctx.fill();
+        ctx.strokeStyle = '#c46a3f';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 顶点与标签
+        dims.forEach((d, i) => {
+          const p = point(i, Math.max(0.04, d.pct / 100));
+          ctx.beginPath();
+          ctx.arc(p[0], p[1], 3, 0, Math.PI * 2);
+          ctx.fillStyle = '#c46a3f';
+          ctx.fill();
+
+          const a = -Math.PI / 2 + (i * Math.PI * 2) / N;
+          const lx = cx + Math.cos(a) * (R + 20);
+          const ly = cy + Math.sin(a) * (R + 20);
+          ctx.textAlign = Math.cos(a) > 0.25 ? 'left' : Math.cos(a) < -0.25 ? 'right' : 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#3b332c';
+          ctx.font = 'bold 12px sans-serif';
+          ctx.fillText(d.name, lx, ly - 7);
+          ctx.fillStyle = '#7c7168';
+          ctx.font = '11px sans-serif';
+          ctx.fillText(d.pct + '%', lx, ly + 7);
+        });
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+      });
+  },
+
+  drawGfRadar: function () {
+    const dims = this.data.gfDims as GfDimResult[];
+    if (dims.length !== 5 || this.data.screen !== 'guofengResult') return;
+    const query = (tt as any).createSelectorQuery();
+    query
+      .select('#gfRadar')
       .fields({ node: true, size: true })
       .exec((res: any[]) => {
         const info = res && res[0];

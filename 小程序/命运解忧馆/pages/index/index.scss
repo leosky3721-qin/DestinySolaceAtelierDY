@@ -1469,5 +1469,155 @@ $gold: #b78a2e;
   margin-top: 26rpx;
 }
 
+/* ---------- 国风版大五人格 ---------- */
+.guofeng {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(28rpx + env(safe-area-inset-bottom));
+}
+
+.gf-form {
+  margin-top: 30rpx;
+  padding: 12rpx 30rpx 26rpx;
+  background: $card;
+  border: 1rpx solid $line;
+  border-radius: 36rpx;
+  box-shadow: 0 8rpx 24rpx rgba(150, 108, 74, 0.06);
+}
+
+.gf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26rpx 0;
+  border-bottom: 1rpx solid #f0e5d7;
+}
+
+.gf-row:last-of-type {
+  border-bottom: none;
+}
+
+.gf-label {
+  font-size: 26rpx;
+  color: $ink;
+  font-weight: 700;
+}
+
+.gf-picker {
+  min-width: 200rpx;
+  padding: 14rpx 24rpx;
+  background: #f8efe3;
+  border: 1rpx solid $line;
+  border-radius: 20rpx;
+  text-align: center;
+  font-size: 25rpx;
+  color: $primary;
+}
+
+.gf-note {
+  margin-top: 18rpx;
+  font-size: 21rpx;
+  line-height: 34rpx;
+  color: #a2937f;
+}
+
+.gf-start {
+  margin-top: 34rpx;
+}
+
+.gf-result {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
+}
+
+.gf-eyebrow {
+  margin-top: 12rpx;
+  text-align: center;
+  font-size: 26rpx;
+  color: $sub;
+}
+
+.gf-name {
+  margin-top: 8rpx;
+  text-align: center;
+  font-size: 52rpx;
+  font-weight: 700;
+  letter-spacing: 4rpx;
+  color: $primary;
+}
+
+.gf-sub {
+  margin-top: 6rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: $gold;
+}
+
+.gf-birth {
+  margin-top: 12rpx;
+  text-align: center;
+  font-size: 20rpx;
+  color: #a2937f;
+}
+
+.gf-saved {
+  margin-top: 2rpx;
+  text-align: center;
+  font-size: 18rpx;
+  color: #b5a58f;
+}
+
+.gf-chips {
+  margin-top: 22rpx;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.gf-chip {
+  margin: 8rpx 8rpx 0;
+  padding: 8rpx 22rpx;
+  background: #f7e3d6;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  color: $primary;
+  font-weight: 700;
+}
+
+.gf-card {
+  margin-top: 20rpx;
+  padding: 26rpx 28rpx;
+  background: $card;
+  border: 1rpx solid $line;
+  border-radius: 28rpx;
+}
+
+.gf-card-accent {
+  background: #f8efe3;
+}
+
+.gf-card-title {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: $gold;
+  letter-spacing: 2rpx;
+}
+
+.gf-card-text {
+  margin-top: 12rpx;
+  font-size: 25rpx;
+  line-height: 42rpx;
+  color: $ink;
+}
+
+.gf-dims {
+  margin-top: 8rpx;
+}
+
+.gf-actions {
+  margin-top: 28rpx;
+}
+
 
 

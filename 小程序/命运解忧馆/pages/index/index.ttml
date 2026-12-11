@@ -51,7 +51,7 @@
     <view class="entry" hover-class="entry-pressed" bindtap="goModes">
       <view class="entry-icon entry-quiz">测</view>
       <view class="entry-body">
-        <view class="entry-title">测测性格</view>
+        <view class="entry-title">国风MBTI</view>
         <view class="entry-desc">12 / 93 / 120 题，选一个深度</view>
       </view>
       <view class="entry-arrow">›</view>
@@ -185,7 +185,7 @@
   <view tt:elif="{{screen === 'quiz'}}" class="screen quiz">
     <view class="quiz-head">
       <view class="quiz-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
-      <view class="quiz-title">{{quizModeName || '测测性格'}}</view>
+      <view class="quiz-title">{{quizModeName || '国风MBTI'}}</view>
     </view>
 
     <view class="quiz-meta">
@@ -320,9 +320,160 @@
     <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
   </view>
 
+  <view tt:elif="{{screen === 'bigfiveHub'}}" class="screen modes">
+    <view class="modes-head">
+      <view class="modes-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
+      <view class="modes-title">选择大五版本</view>
+    </view>
+    <view class="modes-hint">现代版看五个维度，国风版按生辰定日主</view>
+
+    <view
+      tt:for="{{bfHubCards}}"
+      tt:key="key"
+      class="mode-card"
+      hover-class="mode-pressed"
+      data-key="{{item.key}}"
+      bindtap="openBfHubCard"
+    >
+      <view class="mode-top">
+        <view class="mode-name">{{item.name}}</view>
+        <view class="mode-count">{{item.tag}}</view>
+      </view>
+      <view class="mode-hint">{{item.hint}}</view>
+      <view class="mode-last">{{item.last}}</view>
+      <view tt:if="{{item.saved}}" class="mode-view" data-key="{{item.key}}" catchtap="viewBfHubSaved">查看上次结果 ›</view>
+    </view>
+
+    <view class="disclaimer modes-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view tt:elif="{{screen === 'guofeng'}}" class="screen guofeng">
+    <view class="modes-head">
+      <view class="modes-back" hover-class="plain-pressed" bindtap="backBfHub">‹</view>
+      <view class="modes-title">国风版大五人格</view>
+    </view>
+    <view class="modes-hint">填写出生年月日，日主由此而定；时辰可不填</view>
+
+    <view class="gf-form">
+      <view class="gf-row">
+        <text class="gf-label">出生日期</text>
+        <picker mode="date" value="{{gfDate}}" start="1920-01-01" end="{{gfToday}}" bindchange="onGfDate">
+          <view class="gf-picker">{{gfDateText}}</view>
+        </picker>
+      </view>
+      <view class="gf-row">
+        <text class="gf-label">出生时辰</text>
+        <picker mode="selector" range="{{gfHourOptions}}" value="{{gfHourIndex}}" bindchange="onGfHour">
+          <view class="gf-picker">{{gfHourOptions[gfHourIndex]}}</view>
+        </picker>
+      </view>
+      <view class="gf-note">日主按干支历的「日」来算，用来描述性格底色，不涉及任何命运预测。</view>
+    </view>
+
+    <view class="btn btn-primary gf-start" hover-class="btn-pressed" bindtap="startGuofeng">开始推演日主</view>
+
+    <view class="disclaimer modes-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view tt:elif="{{screen === 'guofengQuiz'}}" class="screen quiz">
+    <view class="quiz-head">
+      <view class="quiz-back" hover-class="plain-pressed" bindtap="backBfHub">‹</view>
+      <view class="quiz-title">国风·日主小测</view>
+    </view>
+
+    <view class="quiz-meta">
+      <text>第 {{gfStep}} / {{gfTotal}} 题</text>
+      <text class="muted">跟着第一反应选就好</text>
+    </view>
+    <view class="progress">
+      <view class="progress-inner" style="width: {{gfPct}};"></view>
+    </view>
+
+    <view class="q-card bf-q-card">
+      <view class="q-text">{{gfQuestion.text}}</view>
+      <view class="q-hint">按平时的样子选，结果会生成金木水火土五维条形图</view>
+    </view>
+
+    <view
+      tt:for="{{gfOptions}}"
+      tt:key="value"
+      class="bf-opt"
+      hover-class="opt-pressed"
+      data-value="{{item.value}}"
+      bindtap="answerGuofeng"
+    >
+      <view class="bf-scale">
+        <view tt:for="{{gfScale}}" tt:for-item="dot" tt:key="*this" class="bf-scale-dot {{dot <= item.value ? 'on' : ''}}"></view>
+      </view>
+      <text class="bf-opt-label">{{item.label}}</text>
+    </view>
+
+    <view class="quiz-foot">
+      <view tt:if="{{gfIndex > 0}}" class="quiz-prev" hover-class="plain-pressed" bindtap="prevGuofeng">‹ 上一题</view>
+      <view tt:else class="quiz-prev placeholder"></view>
+      <view class="quiz-answered">已答 {{gfAnswered}} 题</view>
+    </view>
+
+    <view class="disclaimer quiz-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view tt:elif="{{screen === 'guofengResult'}}" class="screen gf-result">
+    <view class="gf-eyebrow">你的国风人格</view>
+    <view class="gf-name">{{gfName}}</view>
+    <view class="gf-sub">{{gfSub}}</view>
+    <view class="gf-birth">生辰：{{gfBirthText}} · 用时 {{gfDuration}}</view>
+    <view tt:if="{{gfSavedText}}" class="gf-saved">{{gfSavedText}}</view>
+
+    <view class="gf-chips">
+      <view tt:for="{{gfKeywords}}" tt:key="*this" class="gf-chip">{{item}}</view>
+    </view>
+
+    <view class="bf-canvas-wrap">
+      <canvas type="2d" id="gfRadar" class="bf-radar"></canvas>
+    </view>
+
+    <view class="bf-dims gf-dims">
+      <view tt:for="{{gfDims}}" tt:key="key" class="bf-dim">
+        <view class="bf-dim-head">
+          <text class="bf-dim-name">五行 · {{item.name}}</text>
+          <text class="bf-level lv-{{item.levelKey}}">{{item.level}}</text>
+          <text class="bf-dim-score">{{item.pct}}%</text>
+        </view>
+        <view class="bf-track">
+          <view class="bf-fill fill-{{item.levelKey}}" style="width: {{item.pct}}%;"></view>
+        </view>
+        <view class="bf-dim-desc">{{item.desc}}</view>
+      </view>
+    </view>
+
+    <view class="gf-card">
+      <view class="gf-card-title">本相</view>
+      <view class="gf-card-text">{{gfCore}}</view>
+    </view>
+    <view class="gf-card">
+      <view class="gf-card-title">所长</view>
+      <view class="gf-card-text">{{gfStrength}}</view>
+    </view>
+    <view class="gf-card">
+      <view class="gf-card-title">需留意</view>
+      <view class="gf-card-text">{{gfWatch}}</view>
+    </view>
+    <view class="gf-card gf-card-accent">
+      <view class="gf-card-title">一句建议</view>
+      <view class="gf-card-text">{{gfAdvice}}</view>
+    </view>
+
+    <view class="result-actions gf-actions">
+      <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryGuofeng">再测一次</view>
+      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backHome">回店门</view>
+    </view>
+
+    <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
+  </view>
+
   <view tt:elif="{{screen === 'bigfive'}}" class="screen bf-quiz">
     <view class="quiz-head">
-      <view class="quiz-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
+      <view class="quiz-back" hover-class="plain-pressed" bindtap="backBfHub">‹</view>
       <view class="quiz-title">大五人格</view>
     </view>
 

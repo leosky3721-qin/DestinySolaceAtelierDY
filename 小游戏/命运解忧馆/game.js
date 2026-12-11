@@ -1,6 +1,6 @@
-// 《心灵解忧店》v3.6.0 · 单人叙事版（小游戏 canvas 版）
-// 玩家是客人；店主由云端 LLM 扮演；「测测性格」分 12 / 93 / 120 题三个版本，
-// 「大五人格」是独立入口，结果用五维雷达图呈现。
+// 《心灵解忧店》v3.8.1 · 单人叙事版（小游戏 canvas 版）
+// 玩家是客人；店主由云端 LLM 扮演；「国风MBTI」分 12 / 93 / 120 题三个版本，
+// 「大五人格」是独立入口，分现代版（五维雷达图）与国风版（十天干日主）两种。
 // 合规：只描述当下性格与情绪模式，不做命运、吉凶、未来预测，也不呈现排盘形态。
 // 本文件不含任何密钥，接口地址见 config.js。
 
@@ -10,6 +10,7 @@ const PROFILES = require('./profiles.js');
 const QUIZ_93 = require('./quiz-standard.js').QUIZ_93;
 const QUIZ_120 = require('./quiz-deep.js').QUIZ_120;
 const BF = require('./bigfive.js');
+const GF = require('./guofeng.js');
 
 const BANKS = { quick: DATA.QUIZ, standard: QUIZ_93, deep: QUIZ_120 };
 const LETTER_TAGS = ['焦虑', '离合', '得失', '疑己', '家事'];
@@ -99,7 +100,7 @@ const state = {
   chatScroll: 0,
   chatMaxScroll: 0,
   chatDrag: null,
-  chatRetain: 100,
+  chatRetain: 1000,
   chatAreaTop: 0,
   chatAreaBottom: 0,
   quiz: {
@@ -115,6 +116,18 @@ const state = {
     savedAt: 0
   },
   bf: { index: 0, answers: [], result: null, duration: 0, savedAt: 0 },
+  gf: {
+    y: 1995,
+    m: 8,
+    d: 17,
+    hour: -1,
+    index: 0,
+    answers: [],
+    result: null,
+    duration: 0,
+    savedAt: 0,
+    startedAt: 0
+  },
   letter: { draft: '', tag: 0, sentTag: '' },
   pageCount: 1
 };
@@ -705,12 +718,13 @@ function drawLobby() {
       loadChatHistory();
     }
   );
-  drawEntry('测测性格', '12 / 93 / 120 题，选一个深度', 'ziwei', entryY + step, function () {
+  drawEntry('国风MBTI', '12 / 93 / 120 题，选一个深度', 'ziwei', entryY + step, function () {
     state.screen = 'modes';
     draw();
   }, entryH);
   drawEntry('大五人格', bigFiveEntryDesc(), 'five', entryY + step * 2, function () {
-    launchBigFive();
+    state.screen = 'bfHub';
+    draw();
   }, entryH);
   drawEntry('心事寄笺', '把难开口的事写下来，投入信箱', 'letter', entryY + step * 3, function () {
     state.letter = { draft: '', tag: 0, sentTag: '' };
@@ -871,17 +885,25 @@ function drawChat() {
   state.chatAreaBottom = areaBottom;
 
   // 先算总高度，再按 chatScroll 从底部往上排
-  const items = state.messages.map(function (msg) {
-    const isMe = msg.role === 'user';
-    const isSys = msg.role === 'system';
-    const lines = bubbleLines(msg.content, isMe);
-    const h = lines.length * 20 + (isSys ? 16 : 22);
-    return { msg: msg, lines: lines, h: h, isMe: isMe, isSys: isSys };
-  });
-  let totalH = 0;
-  items.forEach(function (item, i) {
-    totalH += item.h + (i ? 10 : 0);
-  });
+  // 1000 条上限下，布局只在消息变化时重算，避免宫灯动画每帧重复测量文本
+  const lastMsg = state.messages[state.messages.length - 1];
+  const layoutKey = state.messages.length + '|' + (lastMsg ? lastMsg.content.length : 0);
+  if (!state.chatLayout || state.chatLayout.key !== layoutKey) {
+    const items = state.messages.map(function (msg) {
+      const isMe = msg.role === 'user';
+      const isSys = msg.role === 'system';
+      const lines = bubbleLines(msg.content, isMe);
+      const h = lines.length * 20 + (isSys ? 16 : 22);
+      return { msg: msg, lines: lines, h: h, isMe: isMe, isSys: isSys };
+    });
+    let totalH = 0;
+    items.forEach(function (item, i) {
+      totalH += item.h + (i ? 10 : 0);
+    });
+    state.chatLayout = { key: layoutKey, items: items, totalH: totalH };
+  }
+  const items = state.chatLayout.items;
+  const totalH = state.chatLayout.totalH;
   state.chatMaxScroll = Math.max(0, totalH - (areaBottom - areaTop));
   state.chatScroll = Math.min(Math.max(state.chatScroll, 0), state.chatMaxScroll);
 
@@ -1147,10 +1169,24 @@ function readBigFive() {
   }
 }
 
+function readGuofeng() {
+  try {
+    const raw = tt.getStorageSync('destiny_guofeng_result');
+    const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!data || !data.stemName || !data.core) return null;
+    return data;
+  } catch (e) {
+    return null;
+  }
+}
+
 function bigFiveEntryDesc() {
-  const saved = readBigFive();
-  if (!saved) return '20 题，看五种性格底色';
-  return '上次：' + saved.topName + '最高 · ' + formatSavedAt(saved.savedAt);
+  const modern = readBigFive();
+  const gf = readGuofeng();
+  if (modern && gf) return '现代版 / 国风版 · 都测过了';
+  if (modern) return '现代版测过 · 国风版待测';
+  if (gf) return '国风版测过 · 现代版待测';
+  return '现代版 20 题 / 国风版日主';
 }
 
 function latestPersonality() {
@@ -2232,6 +2268,476 @@ function drawBigFiveResult() {
   });
 }
 
+// ---------- 页面：大五版本选择 ----------
+function viewBigFiveSaved() {
+  const saved = readBigFive();
+  if (!saved) return;
+  state.bf = {
+    index: 0,
+    answers: [],
+    result: {
+      dims: saved.dims,
+      summary: saved.summary,
+      topName: saved.topName,
+      lowName: saved.lowName
+    },
+    duration: saved.duration,
+    savedAt: saved.savedAt
+  };
+  state.screen = 'bigfiveResult';
+  draw();
+}
+
+function viewGuofengSaved() {
+  const saved = readGuofeng();
+  if (!saved) return;
+  state.gf.result = saved;
+  state.gf.duration = saved.duration;
+  state.gf.savedAt = saved.savedAt;
+  state.screen = 'guofengResult';
+  draw();
+}
+
+function drawBfHub() {
+  clearHits();
+  background();
+
+  text('‹', 18, TOP + 24, { size: 26, color: C.ink });
+  addHit(10, TOP + 2, 40, 40, function () {
+    state.screen = 'lobby';
+    draw();
+  });
+  text('选择大五版本', VW / 2, TOP + 18, { size: 15, color: C.ink, weight: 'bold', align: 'center' });
+  text('现代版看五个维度，国风版按生辰定日主', VW / 2, TOP + 44, {
+    size: 10.5,
+    color: '#A2937F',
+    align: 'center'
+  });
+
+  const modern = readBigFive();
+  const gf = readGuofeng();
+  const cards = [
+    {
+      title: '现代版大五人格',
+      tag: '20 题',
+      hint: '五个维度各四题，结果用雷达图看长短板',
+      last: modern ? '上次：' + modern.topName + '最高 · ' + formatSavedAt(modern.savedAt) : '还没测过',
+      view: !!modern,
+      open: function () {
+        launchBigFive();
+      },
+      viewFn: viewBigFiveSaved
+    },
+    {
+      title: '国风版大五人格',
+      tag: '日主 · 20 题',
+      hint: '按生辰定日主，十天干对应十种气质，再答 20 题看五行强弱',
+      last: gf ? '上次：' + gf.stemName + ' · ' + formatSavedAt(gf.savedAt) : '还没测过',
+      view: !!gf,
+      open: function () {
+        launchGuofengForm();
+      },
+      viewFn: viewGuofengSaved
+    }
+  ];
+
+  cards.forEach(function (c, i) {
+    const y = TOP + 74 + i * 148;
+    ctx.save();
+    ctx.shadowColor = 'rgba(150, 108, 74, 0.10)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
+    ctx.fillStyle = C.card;
+    rr(24, y, VW - 48, 126, 18);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = C.line;
+    ctx.lineWidth = 1;
+    rr(24.5, y + 0.5, VW - 49, 125, 18);
+    ctx.stroke();
+
+    text(c.title, 42, y + 32, { size: 15.5, color: C.ink, weight: 'bold' });
+    text(c.tag, VW - 42, y + 32, { size: 11, color: C.primary, weight: 'bold', align: 'right' });
+    text(c.hint, 42, y + 54, { size: 10.5, color: C.sub });
+    text(c.last, 42, y + 78, { size: 9.5, color: '#A2937F' });
+
+    addHit(24, y, VW - 48, 126, c.open);
+    if (c.view) {
+      text('查看上次结果 ›', VW - 42, y + 106, { size: 9.5, color: C.primary, align: 'right' });
+      addHit(VW - 150, y + 88, 132, 28, c.viewFn);
+    }
+  });
+
+  const dis = wrap(DATA.DISCLAIMER, VW - 56, 9);
+  dis.slice(-2).forEach(function (l, i) {
+    text(l, VW / 2, VH - 40 + i * 11, { size: 9, color: '#A2937F', align: 'center' });
+  });
+}
+
+// ---------- 页面：国风版生辰 ----------
+function launchGuofengForm() {
+  const safe = GF.clampBirth(state.gf.y, state.gf.m, state.gf.d);
+  state.gf.y = safe.y;
+  state.gf.m = safe.m;
+  state.gf.d = safe.d;
+  state.gf.index = 0;
+  state.gf.answers = [];
+  state.gf.result = null;
+  state.screen = 'guofeng';
+  draw();
+}
+
+function gfShift(field, delta) {
+  if (field === 'hour') {
+    let h = state.gf.hour + delta;
+    if (h < -1) h = -1;
+    if (h > 11) h = 11;
+    state.gf.hour = h;
+    draw();
+    return;
+  }
+  let y = state.gf.y;
+  let m = state.gf.m;
+  let d = state.gf.d;
+  if (field === 'y') y += delta;
+  else if (field === 'm') m += delta;
+  else if (field === 'd') d += delta;
+  const safe = GF.clampBirth(y, m, d);
+  state.gf.y = safe.y;
+  state.gf.m = safe.m;
+  state.gf.d = safe.d;
+  draw();
+}
+
+function gfHourText() {
+  return state.gf.hour >= 0 ? GF.GF_SHICHEN[state.gf.hour] : '不填';
+}
+
+function drawGuofeng() {
+  clearHits();
+  background();
+
+  text('‹', 18, TOP + 24, { size: 26, color: C.ink });
+  addHit(10, TOP + 2, 40, 40, function () {
+    state.screen = 'bfHub';
+    draw();
+  });
+  text('国风版大五人格', VW / 2, TOP + 18, { size: 15, color: C.ink, weight: 'bold', align: 'center' });
+  text('填写出生年月日，日主由此而定；时辰可不填', VW / 2, TOP + 44, {
+    size: 10.5,
+    color: '#A2937F',
+    align: 'center'
+  });
+
+  const cardY = TOP + 78;
+  ctx.fillStyle = C.card;
+  rr(24, cardY, VW - 48, 236, 18);
+  ctx.fill();
+  ctx.strokeStyle = C.line;
+  ctx.lineWidth = 1;
+  rr(24.5, cardY + 0.5, VW - 49, 235, 18);
+  ctx.stroke();
+
+  const rowX = 42;
+  const rowW = VW - 84;
+  const rows = [
+    { label: '出生年份', value: String(state.gf.y), field: 'y' },
+    { label: '出生月份', value: state.gf.m + ' 月', field: 'm' },
+    { label: '出生日', value: state.gf.d + ' 日', field: 'd' },
+    { label: '出生时辰', value: gfHourText(), field: 'hour' }
+  ];
+  rows.forEach(function (r, i) {
+    const y = cardY + 16 + i * 54;
+    if (i > 0) {
+      ctx.strokeStyle = '#F0E5D7';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(rowX, y - 10);
+      ctx.lineTo(rowX + rowW, y - 10);
+      ctx.stroke();
+    }
+    text(r.label, rowX, y + 30, { size: 13, color: C.ink });
+
+    const cx = rowX + rowW;
+    text('›', cx - 6, y + 31, { size: 22, color: C.primary, align: 'center' });
+    addHit(cx - 34, y + 6, 34, 44, function () {
+      gfShift(r.field, 1);
+    });
+    text(r.value, cx - 76, y + 31, {
+      size: 14,
+      color: C.ink,
+      weight: 'bold',
+      align: 'center'
+    });
+    text('‹', cx - 140, y + 31, { size: 22, color: C.primary, align: 'center' });
+    addHit(cx - 168, y + 6, 36, 44, function () {
+      gfShift(r.field, -1);
+    });
+  });
+
+  text('日主按干支历的「日」来算，用来描述性格底色，不涉及任何命运预测。', 42, cardY + 258, {
+    size: 9.5,
+    color: '#A2937F'
+  });
+
+  button('开始推演日主', 24, VH - 108, VW - 48, 48, {
+    primary: true,
+    size: 14,
+    onTap: function () {
+      startGuofeng();
+    }
+  });
+
+  const dis = wrap(DATA.DISCLAIMER, VW - 56, 9);
+  dis.slice(-2).forEach(function (l, i) {
+    text(l, VW / 2, VH - 40 + i * 11, { size: 9, color: '#A2937F', align: 'center' });
+  });
+}
+
+// ---------- 页面：国风小测 ----------
+function startGuofeng() {
+  state.gf.index = 0;
+  state.gf.answers = [];
+  state.gf.startedAt = Date.now();
+  state.screen = 'guofengQuiz';
+  draw();
+}
+
+function gfProgress() {
+  return state.gf.answers.filter(function (a) {
+    return a > 0;
+  }).length;
+}
+
+function drawGuofengQuiz() {
+  clearHits();
+  background();
+
+  text('‹', 18, TOP + 24, { size: 26, color: C.ink });
+  addHit(10, TOP + 2, 40, 40, function () {
+    state.screen = 'bfHub';
+    draw();
+  });
+  text('国风·日主小测', VW / 2, TOP + 18, { size: 15, color: C.ink, weight: 'bold', align: 'center' });
+
+  const q = GF.GF_QUESTIONS[state.gf.index];
+  const step = state.gf.index + 1;
+  const total = GF.GF_QUESTIONS.length;
+  text('第 ' + step + ' / ' + total + ' 题', 24, TOP + 56, { size: 11.5, color: C.sub });
+  text('跟着第一反应选就好', VW - 24, TOP + 56, { size: 10.5, color: '#A2937F', align: 'right' });
+
+  const barX = 24;
+  const barY = TOP + 68;
+  const barW = VW - 48;
+  ctx.fillStyle = '#EADCCB';
+  rr(barX, barY, barW, 6, 3);
+  ctx.fill();
+  ctx.fillStyle = C.primary;
+  rr(barX, barY, Math.max(6, (barW * step) / total), 6, 3);
+  ctx.fill();
+
+  ctx.fillStyle = C.card;
+  rr(24, TOP + 96, VW - 48, 132, 18);
+  ctx.fill();
+  ctx.strokeStyle = C.line;
+  ctx.lineWidth = 1;
+  rr(24.5, TOP + 96.5, VW - 49, 131, 18);
+  ctx.stroke();
+
+  const qLines = wrap(q.text, VW - 84, 15.5, 'bold');
+  let qy = TOP + 134;
+  qLines.forEach(function (l) {
+    text(l, 40, qy, { size: 15.5, color: C.ink, weight: 'bold' });
+    qy += 24;
+  });
+  text('按平时的样子选，结果会生成金木水火土五维条形图', 40, TOP + 206, { size: 10.5, color: '#A2937F' });
+
+  const optTop = TOP + 240;
+  GF.GF_OPTIONS.forEach(function (opt, i) {
+    const y = optTop + i * 56;
+    paperStrip(24, y, VW - 48, 50, 16);
+    ctx.strokeStyle = C.line;
+    ctx.lineWidth = 1;
+    rr(24.5, y + 0.5, VW - 49, 49, 16);
+    ctx.stroke();
+
+    for (let d = 0; d < 5; d++) {
+      ctx.beginPath();
+      ctx.arc(48 + d * 16, y + 25, 4, 0, Math.PI * 2);
+      ctx.fillStyle = d < opt.value ? C.primary : '#E7DACB';
+      ctx.fill();
+    }
+    text(opt.label, 148, y + 30, { size: 13, color: C.ink });
+
+    addHit(24, y, VW - 48, 50, function () {
+      answerGuofeng(opt.value);
+    });
+  });
+
+  if (state.gf.index > 0) {
+    text('‹ 上一题', 24, VH - 78, { size: 11.5, color: C.sub });
+    addHit(16, VH - 96, 90, 30, function () {
+      state.gf.index -= 1;
+      state.gf.answers[state.gf.index] = 0;
+      draw();
+    });
+  }
+  text('已答 ' + gfProgress() + ' 题', VW - 24, VH - 78, { size: 10.5, color: '#A2937F', align: 'right' });
+
+  const dis = wrap(DATA.DISCLAIMER, VW - 56, 9);
+  dis.slice(-2).forEach(function (l, i) {
+    text(l, VW / 2, VH - 40 + i * 11, { size: 9, color: '#A2937F', align: 'center' });
+  });
+}
+
+function answerGuofeng(choice) {
+  state.gf.answers[state.gf.index] = choice;
+  if (state.gf.index < GF.GF_QUESTIONS.length - 1) {
+    state.gf.index += 1;
+    draw();
+    return;
+  }
+  submitGuofeng();
+}
+
+function submitGuofeng() {
+  const seconds = state.gf.startedAt ? Math.round((Date.now() - state.gf.startedAt) / 1000) : 0;
+  const duration = Math.max(1, seconds);
+  const result = GF.computeGuofeng(
+    { y: state.gf.y, m: state.gf.m, d: state.gf.d, hour: state.gf.hour },
+    state.gf.answers.slice(0, GF.GF_QUESTIONS.length)
+  );
+  const savedAt = Date.now();
+  try {
+    tt.setStorageSync('destiny_guofeng_result', JSON.stringify({
+      stemKey: result.stemKey,
+      stemName: result.stemName,
+      stemChar: result.stemChar,
+      element: result.element,
+      yinYang: result.yinYang,
+      keywords: result.keywords,
+      core: result.core,
+      strength: result.strength,
+      watch: result.watch,
+      advice: result.advice,
+      birthText: result.birthText,
+      dims: result.dims,
+      duration: duration,
+      savedAt: savedAt
+    }));
+  } catch (e) {
+    // 忽略
+  }
+  state.gf.result = result;
+  state.gf.duration = duration;
+  state.gf.savedAt = savedAt;
+  state.screen = 'guofengResult';
+  draw();
+}
+
+// ---------- 页面：国风结果 ----------
+function drawGfBlock(title, body, x, y, w) {
+  text(title, x, y, { size: 10, color: C.gold, weight: 'bold' });
+  const lines = wrap(body, w, 10.5);
+  let ly = y + 18;
+  lines.forEach(function (l) {
+    text(l, x, ly, { size: 10.5, color: C.ink });
+    ly += 16;
+  });
+  return ly + 6;
+}
+
+function drawGuofengResult() {
+  clearHits();
+  background();
+  const r = state.gf.result;
+  if (!r) return;
+
+  text('你的国风人格', VW / 2, TOP + 16, { size: 11, color: C.sub, align: 'center' });
+  text(r.stemName, VW / 2, TOP + 46, { size: 27, color: C.primary, weight: 'bold', align: 'center' });
+  text(r.yinYang + r.element + ' · 日主' + r.stemChar, VW / 2, TOP + 64, {
+    size: 11,
+    color: C.gold,
+    align: 'center'
+  });
+  text('生辰：' + r.birthText + ' · 用时 ' + formatDuration(state.gf.duration || 1), VW / 2, TOP + 78, {
+    size: 9.5,
+    color: '#A2937F',
+    align: 'center'
+  });
+  if (state.gf.savedAt) {
+    text('已保存 ' + formatSavedAt(state.gf.savedAt), VW / 2, TOP + 90, {
+      size: 9,
+      color: '#B5A58F',
+      align: 'center'
+    });
+  }
+
+  let chipX = 32;
+  (r.keywords || []).forEach(function (kw) {
+    const w = pill(kw, chipX, TOP + 100, { bg: '#F7E3D6', color: C.primary, size: 10.5, h: 22 });
+    chipX += w + 8;
+  });
+
+  const dims = r.dims || [];
+  if (dims.length === 5) {
+    drawRadar(VW / 2, TOP + 206, 52, dims);
+  }
+
+  let y;
+  if (dims.length) {
+    y = TOP + 292;
+    text('五行维度', 32, y, { size: 10, color: C.gold, weight: 'bold' });
+    const rowTop = y + 16;
+    dims.forEach(function (d, i) {
+      const yy = rowTop + i * 20;
+      text(d.name, 32, yy, { size: 11, color: C.ink, weight: 'bold' });
+      const levelColor = d.levelKey === 'high' ? C.primary : d.levelKey === 'mid' ? '#8A6414' : C.sub;
+      text(d.level, 54, yy, { size: 9, color: levelColor });
+      text(d.pct + '%', VW - 32, yy, { size: 9.5, color: C.sub, align: 'right' });
+
+      const bx = 32;
+      const bw = VW - 64;
+      const by = yy + 6;
+      ctx.fillStyle = '#EADCCB';
+      rr(bx, by, bw, 4, 2);
+      ctx.fill();
+      ctx.fillStyle = d.levelKey === 'high' ? C.primary : d.levelKey === 'mid' ? C.gold : '#A99C8D';
+      rr(bx, by, Math.max(4, (bw * d.pct) / 100), 4, 2);
+      ctx.fill();
+    });
+    y = rowTop + dims.length * 20 + 10;
+  } else {
+    y = TOP + 130;
+  }
+
+  y = drawGfBlock('本相', r.core, 32, y, VW - 64);
+  y = drawGfBlock('所长', r.strength, 32, y, VW - 64);
+  y = drawGfBlock('需留意', r.watch, 32, y, VW - 64);
+  y = drawGfBlock('一句建议', r.advice, 32, y, VW - 64);
+
+  const bw = (VW - 48 - 12) / 2;
+  button('再测一次', 24, VH - 92, bw, 46, {
+    primary: true,
+    size: 13.5,
+    onTap: function () {
+      launchGuofengForm();
+    }
+  });
+  button('回店门', 24 + bw + 12, VH - 92, bw, 46, {
+    size: 13.5,
+    onTap: function () {
+      state.screen = 'home';
+      draw();
+    }
+  });
+
+  const dis = wrap(DATA.DISCLAIMER, VW - 56, 9);
+  dis.slice(-2).forEach(function (l, i) {
+    text(l, VW / 2, VH - 32 + i * 11, { size: 9, color: '#A2937F', align: 'center' });
+  });
+}
+
 // 宫灯动效：仅非首页需要连续重绘，约 20fps；回到首页或切后台立即停止
 let lanternTimer = null;
 function syncLanternLoop() {
@@ -2265,6 +2771,10 @@ function draw() {
   else if (state.screen === 'result') drawQuizResult();
   else if (state.screen === 'bigfive') drawBigFive();
   else if (state.screen === 'bigfiveResult') drawBigFiveResult();
+  else if (state.screen === 'bfHub') drawBfHub();
+  else if (state.screen === 'guofeng') drawGuofeng();
+  else if (state.screen === 'guofengQuiz') drawGuofengQuiz();
+  else if (state.screen === 'guofengResult') drawGuofengResult();
   else if (state.screen === 'letter') drawLetter();
   else if (state.screen === 'letterSent') drawLetterSent();
   syncLanternLoop();
@@ -2338,4 +2848,4 @@ if (tt.onShow) {
 }
 
 draw();
-console.log('[心灵解忧店] v3.6.0 启动，接口 ' + CFG.API_BASE);
+console.log('[心灵解忧店] v3.8.1 启动，接口 ' + CFG.API_BASE);

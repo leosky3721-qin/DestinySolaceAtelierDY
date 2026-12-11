@@ -314,7 +314,7 @@ async function touchSession(sessionId, content) {
 // ---------- 长期记忆摘要 ----------
 const SUMMARY_EVERY_MESSAGES = 10;
 // 界面/接口最多回看最近 100 条；更早内容已进入长期记忆摘要
-const CHAT_RETAIN = 100;
+const CHAT_RETAIN = 1000;
 
 const SUMMARY_SYSTEM = [
   '你是「心灵解忧店」的记忆整理员。',
