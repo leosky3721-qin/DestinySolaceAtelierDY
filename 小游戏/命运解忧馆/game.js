@@ -638,9 +638,180 @@ if (tt.onKeyboardComplete) {
 }
 
 // ---------- 页面：店门 ----------
+// 门洞灯的随机风：基础摆动 + 慢漂移 + 阵风，幅度比右上角宫灯更大
+const doorMotion = {
+  swayPhase: Math.random() * 6.283,
+  driftPhase: Math.random() * 6.283,
+  gustAt: 0,
+  gustStart: -9999,
+  gustAmp: 0,
+  prevAngle: null,
+  prevAt: 0,
+  // 亮度随风变化：摆得越快灯芯越暗，风停回正时最亮
+  flick: 1
+};
+
+function doorLanternAngle(now) {
+  if (now > doorMotion.gustAt) {
+    doorMotion.gustAmp = 2.6 + Math.random() * 2.4;
+    doorMotion.gustStart = now;
+    doorMotion.gustAt = now + 2400 + Math.random() * 5200;
+  }
+  const gd = (now - doorMotion.gustStart) / 1000;
+  const gust = doorMotion.gustAmp * Math.exp(-gd * 1.4) * Math.sin(gd * 2.6);
+  const t = now / 1000;
+  const deg =
+    Math.sin(t * 0.92 + doorMotion.swayPhase) * 2.8 +
+    Math.sin(t * 0.37 + doorMotion.driftPhase) * 1.2 +
+    gust;
+  const rad = (deg * Math.PI) / 180;
+
+  // 明暗跟着风走：倾斜越大、摆得越快，灯芯越暗
+  const dt = (now - doorMotion.prevAt) / 1000;
+  if (doorMotion.prevAngle != null && dt > 0 && dt < 0.5) {
+    const speed = Math.abs(rad - doorMotion.prevAngle) / dt;
+    const swing = Math.abs(deg) * 0.03 + speed * 1.6;
+    doorMotion.flick = Math.max(0.8, Math.min(1.08, 1.08 - swing));
+  }
+  doorMotion.prevAngle = rad;
+  doorMotion.prevAt = now;
+  return rad;
+}
+
+// 门洞里的灯：海报位图里的灯笼已修掉，这里按同一位置用矢量重画（100×190 坐标）
+function drawDoorLantern(x, y, w, h) {
+  ctx.save();
+  // 以挂绳顶端为轴摆动
+  ctx.translate(x + w / 2, y);
+  ctx.rotate(doorLanternAngle(Date.now()));
+  ctx.translate(-w / 2, 0);
+  ctx.scale(w / 100, h / 190);
+  const flick = doorMotion.flick;
+
+  // 环境暖光，让灯和墙面接上；亮度跟着风走
+  ctx.save();
+  ctx.translate(50, 112);
+  ctx.scale(1, 74 / 50);
+  const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 50);
+  halo.addColorStop(0, 'rgba(255, 227, 168, ' + (0.45 * flick).toFixed(3) + ')');
+  halo.addColorStop(0.55, 'rgba(255, 206, 134, ' + (0.18 * flick).toFixed(3) + ')');
+  halo.addColorStop(1, 'rgba(255, 192, 116, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, 50, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 挂绳与上盖
+  ctx.strokeStyle = '#A9733F';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(50, 0);
+  ctx.lineTo(50, 50);
+  ctx.stroke();
+  ctx.fillStyle = '#C08A48';
+  ctx.beginPath();
+  ctx.moveTo(32, 52);
+  ctx.lineTo(68, 52);
+  ctx.lineTo(64, 62);
+  ctx.lineTo(36, 62);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#B87A38';
+  rr(36, 60, 28, 5, 2);
+  ctx.fill();
+
+  // 灯身
+  const paper = ctx.createLinearGradient(30, 65, 70, 159);
+  paper.addColorStop(0, '#FFF2CC');
+  paper.addColorStop(0.45, '#F8D291');
+  paper.addColorStop(1, '#E8AE62');
+  ctx.fillStyle = paper;
+  ctx.strokeStyle = '#D89B52';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(36, 65);
+  ctx.bezierCurveTo(22, 80, 20, 112, 27, 138);
+  ctx.bezierCurveTo(31, 152, 39, 159, 50, 159);
+  ctx.bezierCurveTo(61, 159, 69, 152, 73, 138);
+  ctx.bezierCurveTo(80, 112, 78, 80, 64, 65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 灯芯透光：亮度随摆动速度变化
+  ctx.save();
+  ctx.translate(50, 112);
+  ctx.scale(18 / 30, 1);
+  const core = ctx.createRadialGradient(0, 0, 2, 0, 0, 30);
+  core.addColorStop(0, 'rgba(255, 253, 242, ' + Math.min(1, 0.95 * flick).toFixed(3) + ')');
+  core.addColorStop(0.6, 'rgba(255, 231, 180, ' + (0.6 * flick).toFixed(3) + ')');
+  core.addColorStop(1, 'rgba(255, 215, 154, 0)');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(0, 0, 30, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 灯身整体明暗：风大时用半透明暖色压一层，回正时补亮
+  ctx.save();
+  ctx.globalAlpha = Math.min(0.3, Math.abs(flick - 1) * 1.8);
+  ctx.fillStyle = flick >= 1 ? '#FFF8E4' : '#B98A52';
+  ctx.beginPath();
+  ctx.moveTo(36, 65);
+  ctx.bezierCurveTo(22, 80, 20, 112, 27, 138);
+  ctx.bezierCurveTo(31, 152, 39, 159, 50, 159);
+  ctx.bezierCurveTo(61, 159, 69, 152, 73, 138);
+  ctx.bezierCurveTo(80, 112, 78, 80, 64, 65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 竹骨
+  ctx.strokeStyle = 'rgba(217, 160, 92, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(50, 65);
+  ctx.lineTo(50, 159);
+  ctx.moveTo(40, 67);
+  ctx.bezierCurveTo(31, 90, 30, 134, 39, 157);
+  ctx.moveTo(60, 67);
+  ctx.bezierCurveTo(69, 90, 70, 134, 61, 157);
+  ctx.stroke();
+
+  // 下盖与流苏
+  ctx.fillStyle = '#B87A38';
+  rr(36, 157, 28, 6, 2);
+  ctx.fill();
+  ctx.fillStyle = '#C08A48';
+  ctx.beginPath();
+  ctx.moveTo(32, 163);
+  ctx.lineTo(68, 163);
+  ctx.lineTo(64, 171);
+  ctx.lineTo(36, 171);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#B87A38';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(50, 171);
+  ctx.lineTo(50, 178);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(192, 102, 47, 0.9)';
+  ctx.beginPath();
+  ctx.moveTo(46, 178);
+  ctx.lineTo(54, 178);
+  ctx.lineTo(56, 188);
+  ctx.quadraticCurveTo(50, 192, 44, 188);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function drawHome() {
   clearHits();
-  // 店门海报：整张按宽度铺满、顶部对齐，图内已含店面、灯笼与前景
+  // 店门海报：整张按宽度铺满、顶部对齐，图内已含店面与前景，灯笼由矢量补画
   ctx.fillStyle = '#F8EFE1';
   ctx.fillRect(0, 0, VW, VH);
 
@@ -648,6 +819,8 @@ function drawHome() {
   if (IMG.home) {
     posterH = (VW * IMG.home.height) / IMG.home.width;
     ctx.drawImage(IMG.home, 0, 0, VW, posterH);
+    // 对应海报原图 880×1947：门洞内壁 339–504，灯宽 58，居中挂在中线 421.5
+    drawDoorLantern((VW * 392.5) / 880, (posterH * 882) / 1947, (VW * 58) / 880, (posterH * 110) / 1947);
   }
 
   // 标题落在海报上方留白处，与小程序首页一致
@@ -2777,22 +2950,11 @@ function drawGuofengResult() {
   });
 }
 
-// 宫灯动效：仅非首页需要连续重绘，约 20fps；回到首页或切后台立即停止
+// 宫灯动效：所有页面都按约 20fps 重绘（首页门洞灯也要随风摆动）
 let lanternTimer = null;
 function syncLanternLoop() {
-  if (state.screen === 'home') {
-    if (lanternTimer != null) {
-      clearTimeout(lanternTimer);
-      lanternTimer = null;
-    }
-    return;
-  }
   if (lanternTimer != null) return;
   const tick = function () {
-    if (state.screen === 'home') {
-      lanternTimer = null;
-      return;
-    }
     lanternTimer = setTimeout(tick, 50);
     draw();
   };

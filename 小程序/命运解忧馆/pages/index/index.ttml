@@ -15,6 +15,13 @@
     <!-- 海报按宽度铺满并顶部对齐，图下方空白处叠按钮 -->
     <view class="home-poster-wrap">
       <image class="home-poster" src="/assets/images/home-poster.jpg" mode="widthFix"/>
+      <!-- 门洞里的灯：位图里的灯笼已修掉，这里用 SVG 叠在原来的位置；外摆 + 慢阵风两层 -->
+      <view class="lantern home-lantern" style="animation-duration: {{doorSwayDur}}; animation-delay: {{doorSwayDelay}};">
+        <view class="home-lantern-pivot" style="animation-duration: {{doorGustDur}}; animation-delay: {{doorGustDelay}};">
+          <view class="lantern-glow" style="animation-duration: {{lanternGlowDur}}; animation-delay: {{lanternGlowDelay}};"></view>
+          <view class="lantern-body" style="animation-duration: {{lanternBodyDur}}; animation-delay: {{lanternBodyDelay}};"></view>
+        </view>
+      </view>
     </view>
 
     <view class="home-brand">心灵解忧店</view>

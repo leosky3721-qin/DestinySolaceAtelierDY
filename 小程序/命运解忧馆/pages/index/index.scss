@@ -228,6 +228,50 @@ $gold: #b78a2e;
   width: 100%;
 }
 
+/* 首页门洞里的灯：坐标按海报原图 880×1947 换算成 vw，居中挂在门洞（原图 339–504 的中点 421.5） */
+.home-lantern {
+  right: auto;
+  left: 44.6vw;
+  top: 100.2vw;
+  width: 6.6vw;
+  height: 12.5vw;
+  transform-origin: 50% 0;
+  /* 基础风摆：比右上角宫灯幅度大，来回往复 */
+  animation-name: door-sway;
+  animation-direction: alternate;
+}
+
+/* 慢阵风：幅度更小、周期更长，叠在基础摆动上，像被风吹得忽紧忽松 */
+.home-lantern-pivot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 0;
+  animation-name: door-gust;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-duration: 12s;
+}
+
+.home-lantern .lantern-body {
+  background-image: $svg-door-lantern;
+}
+
+/* 摆到两端时灯最稳、最亮；经过中点时风最大，灯芯被吹得暗一下 */
+@keyframes door-sway {
+  0% { transform: rotate(-3.8deg); filter: brightness(1.07); }
+  50% { transform: rotate(0deg); filter: brightness(0.9); }
+  100% { transform: rotate(3.8deg); filter: brightness(1.07); }
+}
+
+@keyframes door-gust {
+  0% { transform: rotate(-2deg); }
+  100% { transform: rotate(2.2deg); }
+}
+
 .home-brand {
   position: relative;
   z-index: 1;

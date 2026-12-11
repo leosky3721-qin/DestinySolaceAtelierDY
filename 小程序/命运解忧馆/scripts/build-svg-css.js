@@ -9,8 +9,10 @@ const svgDir = path.join(root, 'assets', 'svg');
 const outFile = path.join(root, 'pages', 'index', 'svg-vars.scss');
 
 // 除首页统一背景右上角挂的宫灯；明暗与摇摆由 CSS 动画驱动。
+// 首页门洞里原来画在位图上的灯笼已修掉，改由 door-lantern.svg 叠在同一位置。
 const entries = [
-  ['lantern', 'lantern.svg']
+  ['lantern', 'lantern.svg'],
+  ['door-lantern', 'door-lantern.svg']
 ];
 
 const lines = [

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 190">
+  <defs>
+    <linearGradient id="paper" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#FFF2CC"/>
+      <stop offset="0.45" stop-color="#F8D291"/>
+      <stop offset="1" stop-color="#E8AE62"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D79A4E"/>
+      <stop offset="1" stop-color="#A9682F"/>
+    </linearGradient>
+    <radialGradient id="core" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFDF2" stop-opacity="0.95"/>
+      <stop offset="0.6" stop-color="#FFE7B4" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#FFD79A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.55" r="0.5">
+      <stop offset="0" stop-color="#FFE3A8" stop-opacity="0.45"/>
+      <stop offset="0.55" stop-color="#FFCE86" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFC074" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 环境暖光：让灯与门洞里的暖色墙面接上 -->
+  <ellipse cx="50" cy="112" rx="50" ry="74" fill="url(#halo)"/>
+
+  <!-- 挂绳 -->
+  <path d="M50 0 V50" stroke="#A9733F" stroke-width="2"/>
+  <!-- 上盖 -->
+  <path d="M32 52 H68 L64 62 H36 Z" fill="url(#cap)"/>
+  <rect x="36" y="60" width="28" height="5" rx="2" fill="#B87A38"/>
+
+  <!-- 灯身 -->
+  <path d="M36 65 C22 80 20 112 27 138 C31 152 39 159 50 159 C61 159 69 152 73 138 C80 112 78 80 64 65 Z"
+        fill="url(#paper)" stroke="#D89B52" stroke-width="1.4"/>
+  <!-- 灯身内部透光 -->
+  <ellipse cx="50" cy="112" rx="18" ry="30" fill="url(#core)"/>
+  <!-- 竹骨 -->
+  <g fill="none" stroke="#D9A05C" stroke-width="1" opacity="0.5">
+    <path d="M50 65 V159"/>
+    <path d="M40 67 C31 90 30 134 39 157"/>
+    <path d="M60 67 C69 90 70 134 61 157"/>
+  </g>
+
+  <!-- 下盖 -->
+  <rect x="36" y="157" width="28" height="6" rx="2" fill="#B87A38"/>
+  <path d="M32 163 H68 L64 171 H36 Z" fill="url(#cap)"/>
+
+  <!-- 流苏 -->
+  <path d="M50 171 V178" stroke="#B87A38" stroke-width="1.6"/>
+  <path d="M46 178 H54 L56 188 Q50 192 44 188 Z" fill="#C0662F" opacity="0.9"/>
+</svg>

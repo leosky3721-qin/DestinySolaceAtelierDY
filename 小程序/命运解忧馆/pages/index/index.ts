@@ -499,7 +499,12 @@ const LANTERN_MOTION = {
   glowDur: lanternRand(2.2, 4.2),
   glowDelay: '-' + lanternRand(0, 4),
   bodyDur: lanternRand(3, 5.4),
-  bodyDelay: '-' + lanternRand(0, 5)
+  bodyDelay: '-' + lanternRand(0, 5),
+  // 首页门洞灯：基础摆动 + 一层更慢的阵风，两层周期不同，摆动不会自己重复
+  doorSwayDur: lanternRand(3.4, 5),
+  doorSwayDelay: '-' + lanternRand(0, 5),
+  doorGustDur: lanternRand(9, 15),
+  doorGustDelay: '-' + lanternRand(0, 9)
 };
 
 Page({
@@ -511,6 +516,10 @@ Page({
     lanternGlowDelay: LANTERN_MOTION.glowDelay,
     lanternBodyDur: LANTERN_MOTION.bodyDur,
     lanternBodyDelay: LANTERN_MOTION.bodyDelay,
+    doorSwayDur: LANTERN_MOTION.doorSwayDur,
+    doorSwayDelay: LANTERN_MOTION.doorSwayDelay,
+    doorGustDur: LANTERN_MOTION.doorGustDur,
+    doorGustDelay: LANTERN_MOTION.doorGustDelay,
     disclaimer: DISCLAIMER,
     disclaimerShort: DISCLAIMER.slice(0, 22) + '…',
     lobbyGreeting: LOBBY_GREETING,
