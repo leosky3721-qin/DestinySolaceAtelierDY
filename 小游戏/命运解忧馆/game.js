@@ -1,4 +1,4 @@
-// 《心灵解忧店》v4.3.1 · 单人叙事版（小游戏 canvas 版）
+// 《心灵解忧店》v3.5.0 · 单人叙事版（小游戏 canvas 版）
 // 玩家是客人；店主由云端 LLM 扮演；「测测性格」分 12 / 93 / 120 题三个版本，
 // 「大五人格」是独立入口，结果用五维雷达图呈现。
 // 合规：只描述当下性格与情绪模式，不做命运、吉凶、未来预测，也不呈现排盘形态。
@@ -14,500 +14,7 @@ const BF = require('./bigfive.js');
 const BANKS = { quick: DATA.QUIZ, standard: QUIZ_93, deep: QUIZ_120 };
 const LETTER_TAGS = ['焦虑', '离合', '得失', '疑己', '家事'];
 
-// 首页动效：只在店门页以约 30fps 重绘，离开后立即停止。
-let homeAnimating = false;
-let homeAnimStart = 0;
-let homeAnimTimer = null;
-
-// 插画全部用 canvas 矢量绘制：无位图、无网络请求，随屏幕缩放保持清晰。
-function drawStorefront(x, y, w, h, t) {
-  const sx = w / 640;
-  const sy = h / 440;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(sx, sy);
-
-  // 远山
-  ctx.fillStyle = 'rgba(125, 139, 126, 0.16)';
-  ctx.beginPath();
-  ctx.moveTo(0, 250);
-  ctx.quadraticCurveTo(70, 150, 140, 210);
-  ctx.quadraticCurveTo(200, 160, 260, 225);
-  ctx.quadraticCurveTo(330, 165, 400, 230);
-  ctx.quadraticCurveTo(470, 180, 540, 238);
-  ctx.quadraticCurveTo(590, 210, 640, 250);
-  ctx.lineTo(640, 300);
-  ctx.lineTo(0, 300);
-  ctx.closePath();
-  ctx.fill();
-
-  // 地面
-  ctx.fillStyle = 'rgba(232, 213, 184, 0.75)';
-  ctx.beginPath();
-  ctx.moveTo(54, 392);
-  ctx.quadraticCurveTo(320, 372, 586, 392);
-  ctx.lineTo(586, 410);
-  ctx.lineTo(54, 410);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(201, 167, 122, 0.6)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(54, 392);
-  ctx.quadraticCurveTo(320, 372, 586, 392);
-  ctx.stroke();
-
-  // 墙体与柱
-  const wall = ctx.createLinearGradient(0, 196, 0, 362);
-  wall.addColorStop(0, '#F9ECD6');
-  wall.addColorStop(1, '#E8D2B0');
-  ctx.fillStyle = wall;
-  ctx.fillRect(118, 196, 404, 166);
-  ctx.strokeStyle = '#B08A5A';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(118, 196, 404, 166);
-  ctx.fillStyle = '#7F5A3C';
-  ctx.fillRect(118, 196, 16, 166);
-  ctx.fillRect(506, 196, 16, 166);
-  ctx.fillStyle = '#8A6647';
-  ctx.fillRect(134, 196, 372, 10);
-  ctx.fillRect(134, 352, 372, 10);
-
-  // 门洞暖光
-  const door = ctx.createLinearGradient(0, 208, 0, 356);
-  door.addColorStop(0, '#F4C98C');
-  door.addColorStop(1, '#D2935A');
-  ctx.fillStyle = door;
-  ctx.fillRect(238, 208, 164, 148);
-  ctx.strokeStyle = '#6E4A2D';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(238, 208, 164, 148);
-  ctx.strokeStyle = 'rgba(138, 90, 52, 0.6)';
-  ctx.lineWidth = 1.2;
-  for (let i = 1; i < 4; i++) {
-    ctx.beginPath();
-    ctx.moveTo(238 + (164 * i) / 4, 208);
-    ctx.lineTo(238 + (164 * i) / 4, 356);
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.moveTo(238, 260);
-  ctx.lineTo(402, 260);
-  ctx.moveTo(238, 312);
-  ctx.lineTo(402, 312);
-  ctx.stroke();
-
-  // 门内灯火呼吸
-  const doorBreath = 0.5 + 0.5 * Math.sin((t || 0) / 900);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(238, 208, 164, 148);
-  ctx.clip();
-  const doorGlow = ctx.createRadialGradient(320, 286, 0, 320, 286, 140);
-  doorGlow.addColorStop(0, 'rgba(255, 216, 148, ' + (0.10 + 0.08 * doorBreath).toFixed(3) + ')');
-  doorGlow.addColorStop(1, 'rgba(255, 216, 148, 0)');
-  ctx.fillStyle = doorGlow;
-  ctx.fillRect(238, 208, 164, 148);
-  ctx.restore();
-
-  // 左右窗棂
-  [144, 422].forEach(function (wx) {
-    ctx.fillStyle = '#F8E7C8';
-    ctx.fillRect(wx, 212, 74, 128);
-    ctx.strokeStyle = '#8A6647';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(wx, 212, 74, 128);
-    ctx.strokeStyle = 'rgba(166, 122, 77, 0.7)';
-    ctx.lineWidth = 1.2;
-    for (let i = 1; i < 5; i++) {
-      ctx.beginPath();
-      ctx.moveTo(wx + (74 * i) / 5, 212);
-      ctx.lineTo(wx + (74 * i) / 5, 340);
-      ctx.stroke();
-    }
-    for (let j = 1; j < 6; j++) {
-      ctx.beginPath();
-      ctx.moveTo(wx, 212 + (128 * j) / 6);
-      ctx.lineTo(wx + 74, 212 + (128 * j) / 6);
-      ctx.stroke();
-    }
-  });
-
-  // 屋顶与瓦线
-  const roof = ctx.createLinearGradient(0, 104, 0, 216);
-  roof.addColorStop(0, '#6B5544');
-  roof.addColorStop(1, '#4D3D32');
-  ctx.fillStyle = roof;
-  ctx.beginPath();
-  ctx.moveTo(82, 196);
-  ctx.quadraticCurveTo(320, 104, 558, 196);
-  ctx.lineTo(536, 216);
-  ctx.quadraticCurveTo(320, 138, 104, 216);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(82, 196);
-  ctx.quadraticCurveTo(56, 190, 44, 166);
-  ctx.quadraticCurveTo(78, 178, 106, 184);
-  ctx.closePath();
-  ctx.fillStyle = '#5A4638';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(558, 196);
-  ctx.quadraticCurveTo(584, 190, 596, 166);
-  ctx.quadraticCurveTo(562, 178, 534, 184);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(139, 115, 92, 0.35)';
-  ctx.lineWidth = 2;
-  [160, 178, 194].forEach(function (ly, k) {
-    ctx.beginPath();
-    ctx.moveTo(128 - k * 16, ly);
-    ctx.quadraticCurveTo(320, ly - 36, 512 + k * 16, ly);
-    ctx.stroke();
-  });
-
-  // 灯笼：以吊绳顶端为轴轻摆，灯身与灯火同步呼吸
-  function lantern(cx, cy, rx, ry, big, phase) {
-    const pivotY = cy - ry - (big ? 24 : 16);
-    const angle = Math.sin((t || 0) / 520 + phase) * 0.05;
-    const breath = 0.85 + 0.15 * Math.sin((t || 0) / 700 + phase);
-    const glowR = (big ? 44 : 34) * (0.9 + 0.1 * breath);
-
-    ctx.save();
-    ctx.translate(cx, pivotY);
-    ctx.rotate(angle);
-    ctx.translate(-cx, -pivotY);
-
-    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
-    glow.addColorStop(0, 'rgba(255, 185, 94, ' + (0.55 * breath).toFixed(3) + ')');
-    glow.addColorStop(1, 'rgba(255, 185, 94, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
-    ctx.fill();
-
-    const body = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
-    body.addColorStop(0, '#F6C47E');
-    body.addColorStop(0.5, '#F0A04A');
-    body.addColorStop(1, '#E07F33');
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#C46A3F';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(184, 90, 46, 0.6)';
-    ctx.lineWidth = 1;
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx * (1 - Math.abs(i) * 0.16), ry, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#A9552F';
-    ctx.fillRect(cx - rx * 0.45, cy - ry - 4, rx * 0.9, 6);
-    ctx.fillRect(cx - rx * 0.45, cy + ry - 2, rx * 0.9, 6);
-    ctx.strokeStyle = '#A9552F';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - ry - 4);
-    ctx.lineTo(cx, cy - ry - (big ? 24 : 16));
-    ctx.moveTo(cx, cy + ry + 4);
-    ctx.lineTo(cx, cy + ry + (big ? 18 : 12));
-    ctx.stroke();
-    ctx.restore();
-  }
-  lantern(118, 232, 13, 18, false, 0);
-  lantern(212, 246, 15, 21, false, 1.2);
-  lantern(320, 258, 20, 27, true, 2.4);
-  lantern(428, 246, 15, 21, false, 3.6);
-  lantern(522, 232, 13, 18, false, 4.8);
-
-  // 木桌与茶具
-  ctx.fillStyle = '#8A5A3A';
-  ctx.fillRect(56, 342, 150, 12);
-  ctx.fillRect(64, 354, 10, 38);
-  ctx.fillRect(188, 354, 10, 38);
-  ctx.fillStyle = 'rgba(122, 74, 45, 0.7)';
-  ctx.fillRect(64, 366, 134, 6);
-  function cup(cx, cy, r, pot) {
-    ctx.fillStyle = '#E9F0E6';
-    ctx.strokeStyle = '#8FA898';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, r, r * 0.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    if (pot) {
-      ctx.ellipse(cx, cy - r * 0.8, r * 0.8, r * 0.55, 0, 0, Math.PI * 2);
-    } else {
-      ctx.ellipse(cx, cy - r * 0.5, r * 0.55, r * 0.35, 0, 0, Math.PI * 2);
-    }
-    ctx.fill();
-    ctx.stroke();
-  }
-  cup(108, 338, 17, true);
-  cup(148, 339, 13, false);
-  cup(176, 340, 12, false);
-
-  // 折扇
-  ctx.save();
-  ctx.translate(468, 344);
-  ctx.beginPath();
-  ctx.arc(0, 0, 62, Math.PI, Math.PI * 2);
-  ctx.closePath();
-  const fanPaper = ctx.createLinearGradient(0, -62, 0, 0);
-  fanPaper.addColorStop(0, '#FDF3DF');
-  fanPaper.addColorStop(1, '#F2DFC0');
-  ctx.fillStyle = fanPaper;
-  ctx.fill();
-  ctx.strokeStyle = '#B78A2E';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(138, 98, 52, 0.8)';
-  ctx.lineWidth = 1.2;
-  for (let i = 0; i <= 8; i++) {
-    const a = Math.PI + (Math.PI * i) / 8;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(a) * 60, Math.sin(a) * 60);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(127, 146, 113, 0.8)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-34, -42);
-  ctx.quadraticCurveTo(-10, -54, 14, -40);
-  ctx.stroke();
-  ctx.restore();
-
-  // 卷轴
-  ctx.save();
-  ctx.translate(376, 402);
-  ctx.fillStyle = '#F4E2C2';
-  ctx.strokeStyle = '#B78A2E';
-  ctx.lineWidth = 1.4;
-  ctx.fillRect(0, 8, 96, 22);
-  ctx.strokeRect(0, 8, 96, 22);
-  ctx.fillStyle = '#D9B271';
-  ctx.fillRect(0, 4, 12, 30);
-  ctx.fillRect(84, 4, 12, 30);
-  ctx.strokeStyle = 'rgba(201, 167, 122, 0.7)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(18, 15);
-  ctx.lineTo(78, 15);
-  ctx.moveTo(18, 23);
-  ctx.lineTo(78, 23);
-  ctx.stroke();
-  ctx.restore();
-
-  // 植物
-  function leaves(cx, cy, dir) {
-    ctx.fillStyle = 'rgba(127, 146, 113, 0.9)';
-    [[-14, -20, -24], [4, -26, 12], [-20, -2, -48], [14, -6, 40]].forEach(function (p) {
-      ctx.save();
-      ctx.translate(cx + p[0], cy + p[1]);
-      ctx.rotate((p[2] * Math.PI) / 180 * dir);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 6, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    });
-  }
-  leaves(78, 316, 1);
-  leaves(556, 314, -1);
-
-  // 门上的「推门」提示：与热区一起提示可点击
-  const hintAlpha = 0.62 + 0.18 * Math.sin((t || 0) / 700);
-  ctx.fillStyle = 'rgba(253, 243, 223, 0.82)';
-  rr(282, 316, 76, 30, 15);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(110, 74, 45, ' + hintAlpha.toFixed(3) + ')';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('推门', 320, 331);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-
-  ctx.restore();
-}
-
-function drawWindowLantern(x, y, w, h) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(w / 220, h / 520);
-
-  ctx.fillStyle = '#F8ECD8';
-  ctx.strokeStyle = '#B08A5A';
-  ctx.lineWidth = 6;
-  ctx.fillRect(24, 20, 172, 480);
-  ctx.strokeRect(24, 20, 172, 480);
-  ctx.fillStyle = '#FBF2E1';
-  ctx.strokeStyle = '#C9A77A';
-  ctx.lineWidth = 2;
-  ctx.fillRect(44, 40, 132, 440);
-  ctx.strokeRect(44, 40, 132, 440);
-  ctx.strokeStyle = 'rgba(201, 167, 122, 0.75)';
-  ctx.lineWidth = 2;
-  for (let i = 1; i < 6; i++) {
-    ctx.beginPath();
-    ctx.moveTo(44, 40 + (440 * i) / 6);
-    ctx.lineTo(176, 40 + (440 * i) / 6);
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.moveTo(88, 40);
-  ctx.lineTo(88, 480);
-  ctx.moveTo(132, 40);
-  ctx.lineTo(132, 480);
-  ctx.stroke();
-
-  const halo = ctx.createRadialGradient(110, 200, 0, 110, 200, 86);
-  halo.addColorStop(0, 'rgba(255, 189, 104, 0.5)');
-  halo.addColorStop(1, 'rgba(255, 189, 104, 0)');
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(110, 200, 86, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#8F6C42';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(110, 40);
-  ctx.lineTo(110, 112);
-  ctx.stroke();
-  ctx.fillStyle = '#A9552F';
-  ctx.fillRect(96, 112, 28, 12);
-  const lamp = ctx.createLinearGradient(66, 0, 154, 0);
-  lamp.addColorStop(0, '#F6C47E');
-  lamp.addColorStop(0.5, '#EF9C47');
-  lamp.addColorStop(1, '#E07F33');
-  ctx.fillStyle = lamp;
-  ctx.beginPath();
-  ctx.ellipse(110, 200, 44, 62, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#C46A3F';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(184, 90, 46, 0.6)';
-  ctx.lineWidth = 1.2;
-  for (let i = -2; i <= 2; i++) {
-    ctx.beginPath();
-    ctx.ellipse(110, 200, 44 * (1 - Math.abs(i) * 0.14), 62, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#A9552F';
-  ctx.fillRect(96, 258, 28, 10);
-  ctx.strokeStyle = '#A9552F';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(110, 268);
-  ctx.lineTo(110, 300);
-  ctx.stroke();
-  ctx.fillStyle = '#C46A3F';
-  ctx.beginPath();
-  ctx.moveTo(104, 292);
-  ctx.quadraticCurveTo(110, 306, 116, 292);
-  ctx.fill();
-
-  ctx.restore();
-}
-
-function drawBranchLantern(x, y, w, h) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(w / 300, h / 460);
-
-  ctx.strokeStyle = '#6B4B34';
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(300, 20);
-  ctx.quadraticCurveTo(240, 60, 208, 104);
-  ctx.quadraticCurveTo(172, 150, 120, 176);
-  ctx.quadraticCurveTo(84, 194, 58, 214);
-  ctx.stroke();
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(236, 46);
-  ctx.quadraticCurveTo(210, 96, 176, 118);
-  ctx.moveTo(150, 158);
-  ctx.quadraticCurveTo(120, 130, 90, 128);
-  ctx.stroke();
-
-  function leaf(cx, cy, rot) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate((rot * Math.PI) / 180);
-    ctx.fillStyle = 'rgba(127, 146, 113, 0.92)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 9, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-  leaf(246, 78, 38);
-  leaf(214, 54, -18);
-  leaf(188, 106, 42);
-  leaf(160, 118, -30);
-  leaf(132, 146, 34);
-  leaf(106, 138, -42);
-  leaf(82, 190, 26);
-  leaf(64, 204, -24);
-
-  ctx.fillStyle = '#D9A441';
-  [[228, 120, 4], [204, 134, 3.4], [180, 92, 3.6], [152, 166, 3.4], [128, 128, 3.2], [98, 176, 3]].forEach(function (b) {
-    ctx.beginPath();
-    ctx.arc(b[0], b[1], b[2], 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  function lantern(cx, cy, rx, ry) {
-    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx * 2);
-    halo.addColorStop(0, 'rgba(255, 194, 112, 0.45)');
-    halo.addColorStop(1, 'rgba(255, 194, 112, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(cx, cy, rx * 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#8F6C42';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - ry - 40);
-    ctx.lineTo(cx, cy - ry);
-    ctx.stroke();
-    ctx.fillStyle = '#A9552F';
-    ctx.fillRect(cx - rx * 0.35, cy - ry - 8, rx * 0.7, 6);
-    const body = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
-    body.addColorStop(0, '#F8CB8A');
-    body.addColorStop(0.5, '#F0A04A');
-    body.addColorStop(1, '#E07F33');
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#C46A3F';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.fillStyle = '#A9552F';
-    ctx.fillRect(cx - rx * 0.35, cy + ry - 2, rx * 0.7, 6);
-    ctx.strokeStyle = '#A9552F';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + ry + 4);
-    ctx.lineTo(cx, cy + ry + 18);
-    ctx.stroke();
-  }
-  lantern(94, 326, 24, 34);
-  lantern(252, 208, 20, 29);
-
-  ctx.restore();
-}
-
+// 页面背景使用位图海报，加载后由 IMG 统一管理；信封是确认页的矢量小插图。
 function drawEnvelope(x, y, w, h) {
   ctx.save();
   ctx.translate(x, y);
@@ -550,60 +57,6 @@ function drawEnvelope(x, y, w, h) {
   ctx.lineTo(252, 160);
   ctx.closePath();
   ctx.fill();
-  ctx.restore();
-}
-
-function drawBookmark(x, y, w, h) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(w / 185, h / 195);
-  const cover = ctx.createLinearGradient(26, 38, 134, 164);
-  cover.addColorStop(0, '#B64734');
-  cover.addColorStop(1, '#8F2F24');
-  ctx.fillStyle = cover;
-  ctx.strokeStyle = '#7A261D';
-  ctx.lineWidth = 2;
-  rr(26, 38, 108, 126, 9);
-  ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = '#D9A441';
-  ctx.lineWidth = 2;
-  rr(38, 50, 84, 102, 5);
-  ctx.stroke();
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(56, 74);
-  ctx.lineTo(104, 74);
-  ctx.moveTo(56, 92);
-  ctx.lineTo(104, 92);
-  ctx.moveTo(56, 110);
-  ctx.lineTo(92, 110);
-  ctx.stroke();
-  ctx.strokeStyle = '#C9A24A';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.arc(128, 54, 7, 0, Math.PI * 2);
-  ctx.moveTo(128, 61);
-  ctx.lineTo(128, 86);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(182, 71, 52, 0.95)';
-  ctx.beginPath();
-  ctx.moveTo(120, 86);
-  ctx.lineTo(136, 86);
-  ctx.lineTo(132, 152);
-  ctx.lineTo(124, 152);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#B64734';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(124, 152);
-  ctx.lineTo(124, 176);
-  ctx.moveTo(128, 152);
-  ctx.lineTo(128, 180);
-  ctx.moveTo(132, 152);
-  ctx.lineTo(132, 176);
-  ctx.stroke();
   ctx.restore();
 }
 
@@ -665,6 +118,22 @@ const state = {
   letter: { draft: '', tag: 0, sentTag: '' },
   pageCount: 1
 };
+
+// 背景图：首页店面海报（整张）+ 其余页面共用的堂内背景
+const IMG = { home: null, lobby: null };
+function loadBgImage(key, src) {
+  const img = tt.createImage();
+  img.onload = function () {
+    IMG[key] = img;
+    draw();
+  };
+  img.onerror = function () {
+    console.warn('[解忧馆] 背景图加载失败：' + src);
+  };
+  img.src = src;
+}
+loadBgImage('home', 'assets/images/home-poster.jpg');
+loadBgImage('lobby', 'assets/images/lobby-bg.jpg');
 
 function getPlayerId() {
   if (state.playerId) return state.playerId;
@@ -783,82 +252,28 @@ function button(label, x, y, w, h, opt) {
   ctx.textBaseline = 'alphabetic';
   if (!disabled && o.onTap) addHit(x, y, w, h, o.onTap);
 }
-// 淡墨远山：两层折线山脊，压低透明度，全部用矢量绘制
-function drawInkMountains() {
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(0, TOP + 236);
-  ctx.quadraticCurveTo(VW * 0.12, TOP + 92, VW * 0.24, TOP + 186);
-  ctx.quadraticCurveTo(VW * 0.34, TOP + 92, VW * 0.48, TOP + 206);
-  ctx.quadraticCurveTo(VW * 0.6, TOP + 116, VW * 0.72, TOP + 198);
-  ctx.quadraticCurveTo(VW * 0.86, TOP + 126, VW, TOP + 232);
-  ctx.lineTo(VW, TOP + 260);
-  ctx.lineTo(0, TOP + 260);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(125, 139, 126, 0.10)';
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(0, TOP + 258);
-  ctx.quadraticCurveTo(VW * 0.16, TOP + 190, VW * 0.3, TOP + 236);
-  ctx.quadraticCurveTo(VW * 0.44, TOP + 182, VW * 0.58, TOP + 246);
-  ctx.quadraticCurveTo(VW * 0.72, TOP + 196, VW * 0.86, TOP + 250);
-  ctx.quadraticCurveTo(VW * 0.94, TOP + 226, VW, TOP + 256);
-  ctx.lineTo(VW, TOP + 272);
-  ctx.lineTo(0, TOP + 272);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(93, 107, 95, 0.08)';
-  ctx.fill();
-  ctx.restore();
-}
-
-// 宋式窗棂角饰：只画几道细线，避免堆图形
-function drawLatticeCorner(x, y, size, flip) {
-  ctx.save();
-  ctx.strokeStyle = 'rgba(164, 127, 78, 0.2)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x, y, size, size);
-  for (let i = 1; i <= 3; i++) {
-    const d = (size / 4) * i;
-    ctx.beginPath();
-    ctx.moveTo(x, y + d);
-    ctx.lineTo(x + size, y + d);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x + d, y);
-    ctx.lineTo(x + d, y + size);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
+// 除首页外的统一背景：堂内背景图按宽度铺满、顶部对齐，底部纸色兜底
 function background() {
+  ctx.fillStyle = '#F9ECE4';
+  ctx.fillRect(0, 0, VW, VH);
+
+  if (IMG.lobby) {
+    const bh = (VW * IMG.lobby.height) / IMG.lobby.width;
+    ctx.drawImage(IMG.lobby, 0, 0, VW, bh);
+    return;
+  }
+
+  // 图片未就绪时的纸色兜底，避免首帧空白
   const g = ctx.createLinearGradient(0, 0, 0, VH);
   g.addColorStop(0, '#FCF7EE');
   g.addColorStop(1, '#F0E2D3');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, VW, VH);
-
-  // 宣纸纤维：固定位置的极淡横竖线，绘制成本很低
   ctx.fillStyle = 'rgba(120, 90, 60, 0.018)';
   for (let i = 0; i < 34; i++) {
     const y = ((i * 53) % Math.round(VH)) + 0.5;
     ctx.fillRect(0, y, VW, 1);
   }
-  ctx.fillStyle = 'rgba(120, 90, 60, 0.012)';
-  for (let i = 0; i < 12; i++) {
-    const x = ((i * 71) % Math.round(VW)) + 0.5;
-    ctx.fillRect(x, 0, 1, VH);
-  }
-
-  drawInkMountains();
-  drawLatticeCorner(-18, TOP - 26, 86, false);
-  drawLatticeCorner(VW - 68, TOP - 26, 86, true);
-
-  ctx.fillStyle = 'rgba(201, 162, 39, 0.10)';
-  ctx.beginPath();
-  ctx.arc(VW - 40, TOP + 90, 112, 0, Math.PI * 2);
-  ctx.fill();
 }
 function avatar(cx, cy, r, color, label) {
   ctx.fillStyle = color;
@@ -1002,81 +417,43 @@ if (tt.onKeyboardComplete) {
   });
 }
 
-// ---------- 首页动效 ----------
-function stopHomeAnimation() {
-  homeAnimating = false;
-  if (homeAnimTimer != null) {
-    clearTimeout(homeAnimTimer);
-    homeAnimTimer = null;
-  }
-}
-
-function startHomeAnimation() {
-  if (homeAnimating) return;
-  homeAnimating = true;
-  homeAnimStart = Date.now();
-  const loop = function () {
-    if (!homeAnimating || state.screen !== 'home') return;
-    draw();
-    homeAnimTimer = setTimeout(loop, 50);
-  };
-  loop();
-}
-
-function syncHomeAnimation() {
-  if (state.screen === 'home') {
-    if (!homeAnimating) startHomeAnimation();
-  } else if (homeAnimating) {
-    stopHomeAnimation();
-  }
-}
-
 // ---------- 页面：店门 ----------
 function drawHome() {
   clearHits();
-  background();
+  // 店门海报：整张按宽度铺满、顶部对齐，图内已含店面、灯笼与前景
+  ctx.fillStyle = '#F8EFE1';
+  ctx.fillRect(0, 0, VW, VH);
 
-  text('心灵解忧店', VW / 2, TOP + 58, {
+  let posterH = VH;
+  if (IMG.home) {
+    posterH = (VW * IMG.home.height) / IMG.home.width;
+    ctx.drawImage(IMG.home, 0, 0, VW, posterH);
+  }
+
+  // 标题落在海报上方留白处，与小程序首页一致
+  const titleY = Math.round(VW * 0.47);
+  text('心灵解忧店', VW / 2, titleY, {
     size: 30,
     color: C.ink,
     weight: 'bold',
     align: 'center'
   });
-  text('一家可以说话的店', VW / 2, TOP + 84, {
+  text('一家可以说话的店', VW / 2, titleY + 26, {
     size: 12.5,
     color: C.sub,
     align: 'center'
   });
 
-  // 店面主图：屋檐、灯笼、木桌茶具、折扇与卷轴
-  const heroW = VW - 48;
-  const heroH = (heroW * 440) / 640;
-  const heroY = TOP + 104;
-  ctx.save();
-  ctx.fillStyle = 'rgba(250, 240, 222, 0.55)';
-  rr(24, heroY, heroW, heroH, 16);
-  ctx.fill();
-  ctx.clip();
-  drawStorefront(24, heroY, heroW, heroH, homeAnimating ? Date.now() - homeAnimStart : 0);
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(176, 138, 90, 0.5)';
-  ctx.lineWidth = 1;
-  rr(24.5, heroY + 0.5, heroW - 1, heroH - 1, 16);
-  ctx.stroke();
-
-  // 店门热区：与主按钮同一去向，点门也能进店
-  const dsx = heroW / 640;
-  const dsy = heroH / 440;
-  addHit(24 + 238 * dsx, heroY + 208 * dsy, 164 * dsx, 148 * dsy, function () {
+  // 店门热区：点海报中的店面即进店，与底部按钮同一去向
+  addHit(24, posterH * 0.24, VW - 48, posterH * 0.44, function () {
     state.screen = 'lobby';
     draw();
   });
 
-  const quote = '「灯一直亮着，你什么时候来都行。」';
-  text(quote, VW / 2, heroY + heroH + 26, { size: 14, color: C.sub, align: 'center' });
-
-  button('推门进店', 40, VH - 132, VW - 80, 54, {
+  button('推门进店', 24, VH - 118, VW - 48, 56, {
     primary: true,
+    radius: 28,
+    size: 16,
     onTap: function () {
       state.screen = 'lobby';
       draw();
@@ -1085,7 +462,7 @@ function drawHome() {
 
   const dis = wrap(DATA.DISCLAIMER, VW - 56, 9.5);
   dis.forEach(function (l, i) {
-    text(l, VW / 2, VH - 46 + i * 12, {
+    text(l, VW / 2, VH - 52 + i * 12, {
       size: 9.5,
       color: C.sub,
       align: 'center'
@@ -1164,18 +541,19 @@ function drawLobby() {
 
 function drawEntry(title, desc, kind, y, onTap, h) {
   const eh = h || 88;
+  // 卡片轻投影，和卡片圆角层次更柔和
+  ctx.save();
+  ctx.shadowColor = 'rgba(150, 108, 74, 0.10)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 4;
   ctx.fillStyle = C.card;
   rr(24, y, VW - 48, eh, 18);
   ctx.fill();
+  ctx.restore();
   ctx.strokeStyle = C.line;
   ctx.lineWidth = 1;
   rr(24.5, y + 0.5, VW - 49, eh - 1, 18);
   ctx.stroke();
-
-  // 书签小飘带
-  ctx.fillStyle = 'rgba(196, 106, 63, 0.42)';
-  rr(VW - 58, y, 10, 22, 2);
-  ctx.fill();
 
   // 左侧小图标
   const cy = y + eh / 2;
@@ -1264,7 +642,7 @@ function loadChatHistory() {
 function drawChat() {
   clearHits();
   background();
-  drawWindowLantern(VW - 118, TOP - 26, 104, 230);
+  
 
   text('‹', 18, TOP + 24, { size: 26, color: C.ink });
   addHit(10, TOP + 2, 40, 40, function () {
@@ -1770,10 +1148,6 @@ function drawLetter() {
   ctx.lineTo(40, paperY + paperH - 18);
   ctx.stroke();
 
-  // 信笺上的书签与信封贴纸
-  drawBookmark(VW - 64, paperY - 26, 50, 53);
-  drawEnvelope(30, paperY - 18, 78, 52);
-
   text('我想倾诉的事', VW / 2, paperY + 38, {
     size: 17,
     color: C.ink,
@@ -1933,9 +1307,15 @@ function drawModes() {
   const list = DATA.QUIZ_MODES || [];
   list.forEach(function (m, i) {
     const y = TOP + 74 + i * 116;
+    // 卡片轻投影，与堂内入口保持一致
+    ctx.save();
+    ctx.shadowColor = 'rgba(150, 108, 74, 0.10)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
     ctx.fillStyle = C.card;
     rr(24, y, VW - 48, 102, 18);
     ctx.fill();
+    ctx.restore();
     ctx.strokeStyle = C.line;
     ctx.lineWidth = 1;
     rr(24.5, y + 0.5, VW - 49, 101, 18);
@@ -2037,7 +1417,7 @@ function launchQuiz(mode) {
 function drawQuiz() {
   clearHits();
   background();
-  drawBranchLantern(VW - 130, TOP - 24, 112, 172);
+  
   const bank = state.quiz.bank;
   const mode = state.quiz.mode;
 
@@ -2388,7 +1768,7 @@ function bfProgress() {
 function drawBigFive() {
   clearHits();
   background();
-  drawBranchLantern(VW - 130, TOP - 24, 112, 172);
+  
 
   text('‹', 18, TOP + 24, { size: 26, color: C.ink });
   addHit(10, TOP + 2, 40, 40, function () {
@@ -2671,7 +2051,6 @@ function draw() {
   else if (state.screen === 'bigfiveResult') drawBigFiveResult();
   else if (state.screen === 'letter') drawLetter();
   else if (state.screen === 'letterSent') drawLetterSent();
-  syncHomeAnimation();
 }
 
 tt.onTouchStart(function (e) {
@@ -2726,20 +2105,11 @@ if (tt.onTouchCancel) {
   });
 }
 
-if (tt.onHide) {
-  tt.onHide(function () {
-    stopHomeAnimation();
-  });
-}
-
 if (tt.onShow) {
   tt.onShow(function () {
-    if (state.screen === 'home') {
-      startHomeAnimation();
-    }
     draw();
   });
 }
 
 draw();
-console.log('[心灵解忧店] v4.3.1 启动，接口 ' + CFG.API_BASE);
+console.log('[心灵解忧店] v3.5.0 启动，接口 ' + CFG.API_BASE);
