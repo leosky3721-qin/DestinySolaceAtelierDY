@@ -17,9 +17,9 @@
  *   ZHIPU_BASE      默认 https://open.bigmodel.cn/api/paas/v4
  *   MOCK_LLM        1=强制离线话术
  *   LLM_TIMEOUT_MS  单次模型调用超时，默认 22000（平台单次运行上限 30s）
- *   TCB_ENV_ID      腾讯云开发环境 ID，默认 cloud1-d3guba7ag24a7cf2d
- *   TCB_SECRET_ID   腾讯云 API 密钥 SecretId（不配则不做持久化）
- *   TCB_SECRET_KEY  腾讯云 API 密钥 SecretKey
+ *   CF_ACCOUNT_ID    Cloudflare 账号 ID（不配则不做持久化）
+ *   CF_D1_TOKEN      Cloudflare API Token，权限 D1:Edit
+ *   CF_D1_DATABASE_ID  D1 数据库 ID，默认 destiny
  */
 
 const DIMENSIONS = [
@@ -134,10 +134,10 @@ const MOCK_LLM = env('MOCK_LLM', '') === '1' || !ZHIPU_KEY;
 // 平台单次运行上限 30s，留出数据库写入与摘要的余量
 const LLM_TIMEOUT_MS = Number(env('LLM_TIMEOUT_MS', '22000')) || 22000;
 
-const TCB_ENV = env('TCB_ENV_ID', 'cloud1-d3guba7ag24a7cf2d');
-const TCB_SECRET_ID = env('TCB_SECRET_ID', '');
-const TCB_SECRET_KEY = env('TCB_SECRET_KEY', '');
-const HAS_TCB_KEY = !!(TCB_SECRET_ID && TCB_SECRET_KEY);
+const CF_ACCOUNT_ID = env('CF_ACCOUNT_ID', '');
+const CF_D1_TOKEN = env('CF_D1_TOKEN', '');
+const CF_D1_ID = env('CF_D1_DATABASE_ID', '1ab7d47d-5463-4e33-96b8-baa435200b0d');
+const HAS_D1 = !!(CF_ACCOUNT_ID && CF_D1_TOKEN && CF_D1_ID);
 
 // 平台上限 1000 条以内回看；更早内容已进入长期记忆摘要
 const CHAT_RETAIN = 1000;
@@ -178,31 +178,58 @@ function pathOf(request) {
   return p || '/';
 }
 
-// ---------- 数据库（腾讯云开发文档型数据库） ----------
-// Cloud Function 跑在 EdgeOne 云中心，不在腾讯云环境内，必须显式传密钥；
-// 没配密钥时 db 为 null，聊天与侧写照常可用，只是不做持久化。
-let dbPromise = null;
+// ---------- 数据库（Cloudflare D1，走 REST query 接口） ----------
+// D1 没有公网连接串，只能一条 SQL 一次 HTTPS；没配 token 时 db 为 null，
+// 聊天与侧写照常可用，只是不做持久化。
+const D1_TIMEOUT_MS = 8000;
+
+async function d1(sql, params) {
+  const url =
+    'https://api.cloudflare.com/client/v4/accounts/' +
+    encodeURIComponent(CF_ACCOUNT_ID) +
+    '/d1/database/' +
+    encodeURIComponent(CF_D1_ID) +
+    '/query';
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: 'Bearer ' + CF_D1_TOKEN
+    },
+    body: JSON.stringify({ sql: sql, params: params || [] }),
+    signal: AbortSignal.timeout(D1_TIMEOUT_MS)
+  });
+  const data = await res.json().catch(function () {
+    return null;
+  });
+  if (!data || !data.success) {
+    const detail = data && data.errors ? JSON.stringify(data.errors) : 'HTTP ' + res.status;
+    throw new Error('D1 ' + detail.slice(0, 200));
+  }
+  const first = Array.isArray(data.result) ? data.result[0] : data.result;
+  return first || { results: [], meta: {} };
+}
 
 function getDb() {
-  if (!HAS_TCB_KEY) return Promise.resolve(null);
-  if (!dbPromise) {
-    dbPromise = (async function () {
-      try {
-        const mod = await import('@cloudbase/node-sdk');
-        const cloudbase = mod.default || mod;
-        const app = cloudbase.init({
-          env: TCB_ENV,
-          secretId: TCB_SECRET_ID,
-          secretKey: TCB_SECRET_KEY
-        });
-        return app.database();
-      } catch (e) {
-        console.error('[db] init failed:', e && e.message);
-        return null;
-      }
-    })();
-  }
-  return dbPromise;
+  return HAS_D1 ? { q: d1 } : null;
+}
+
+// 列名是下划线，这里统一映射回原来的驼峰字段，上层业务代码不用改
+function mapSession(row) {
+  if (!row) return null;
+  return {
+    _id: row.session_id,
+    playerId: row.player_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lastMessage: row.last_message,
+    messageCount: row.message_count,
+    userMsgCount: row.user_msg_count,
+    summary: row.summary || '',
+    summaryMessageCount: row.summary_message_count || 0,
+    summaryUpdatedAt: row.summary_updated_at,
+    personalityType: row.personality_type || ''
+  };
 }
 
 function cleanPlayerId(value) {
@@ -211,55 +238,69 @@ function cleanPlayerId(value) {
 }
 
 async function findSession(db, playerId) {
-  const r = await db.collection('destiny_sessions').where({ playerId: playerId }).limit(1).get();
-  return r.data && r.data.length ? r.data[0] : null;
+  const r = await db.q('SELECT * FROM destiny_sessions WHERE player_id = ? LIMIT 1', [playerId]);
+  return mapSession(r.results && r.results[0]);
 }
 
 async function getSessionById(db, sessionId) {
-  const r = await db.collection('destiny_sessions').doc(sessionId).get();
-  const d = r && r.data;
-  if (Array.isArray(d)) return d.length ? d[0] : null;
-  return d || null;
+  const r = await db.q('SELECT * FROM destiny_sessions WHERE session_id = ? LIMIT 1', [sessionId]);
+  return mapSession(r.results && r.results[0]);
 }
 
 async function ensureSession(db, playerId) {
   const existing = await findSession(db, playerId);
   if (existing) return existing;
   const now = Date.now();
-  const add = await db.collection('destiny_sessions').add({
-    playerId: playerId,
-    createdAt: now,
-    updatedAt: now,
-    lastMessage: '',
-    messageCount: 0,
-    summary: '',
-    summaryMessageCount: 0,
-    summaryUpdatedAt: 0
-  });
-  return { _id: add.id || add._id, playerId: playerId };
+  const sessionId = 's_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+  const sql =
+    'INSERT INTO destiny_sessions (session_id, player_id, created_at, updated_at, last_message, message_count, user_msg_count, summary, summary_message_count, summary_updated_at, personality_type) ' +
+    'VALUES (?, ?, ?, ?, ?, 0, 0, ?, 0, 0, ?)';
+  try {
+    await db.q(sql, [sessionId, playerId, now, now, '', '', '']);
+    return {
+      _id: sessionId,
+      playerId: playerId,
+      messageCount: 0,
+      summary: '',
+      summaryMessageCount: 0,
+      personalityType: ''
+    };
+  } catch (e) {
+    // player_id 有唯一索引，并发首聊时后到的插入会失败，此时复用已有会话
+    const again = await findSession(db, playerId);
+    if (again) return again;
+    throw e;
+  }
 }
 
 async function appendMessage(db, playerId, sessionId, role, content) {
-  await db.collection('destiny_messages').add({
-    playerId: playerId,
-    sessionId: sessionId,
-    role: role,
-    content: String(content || '').slice(0, 1000),
-    createdAt: Date.now()
+  await db.q(
+    'INSERT INTO destiny_messages (session_id, player_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)',
+    [sessionId, playerId, role, String(content || '').slice(0, 1000), Date.now()]
+  );
+  await db.q(
+    'UPDATE destiny_sessions SET message_count = message_count + 1, user_msg_count = user_msg_count + ? WHERE session_id = ?',
+    [role === 'user' ? 1 : 0, sessionId]
+  );
+}
+
+// 按时间升序取一段消息，供摘要与历史使用
+async function listMessages(db, sessionId, limit, offset) {
+  const r = await db.q(
+    'SELECT role, content FROM destiny_messages WHERE session_id = ? ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?',
+    [sessionId, limit, offset || 0]
+  );
+  return (r.results || []).map(function (m) {
+    return { role: m.role, content: m.content };
   });
-  const patch = { messageCount: db.command.inc(1) };
-  if (role === 'user') patch.userMsgCount = db.command.inc(1);
-  await db.collection('destiny_sessions').doc(sessionId).update(patch);
 }
 
 async function recentMessages(db, sessionId, limit) {
-  const r = await db
-    .collection('destiny_messages')
-    .where({ sessionId: sessionId })
-    .orderBy('createdAt', 'desc')
-    .limit(limit)
-    .get();
-  return (r.data || [])
+  const r = await db.q(
+    'SELECT role, content FROM destiny_messages WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT ?',
+    [sessionId, limit]
+  );
+  return (r.results || [])
     .slice()
     .reverse()
     .map(function (m) {
@@ -268,13 +309,15 @@ async function recentMessages(db, sessionId, limit) {
 }
 
 async function touchSession(db, sessionId, content) {
-  await db
-    .collection('destiny_sessions')
-    .doc(sessionId)
-    .update({
-      updatedAt: Date.now(),
-      lastMessage: String(content || '').slice(0, 80)
-    });
+  await db.q('UPDATE destiny_sessions SET updated_at = ?, last_message = ? WHERE session_id = ?', [
+    Date.now(),
+    String(content || '').slice(0, 80),
+    sessionId
+  ]);
+}
+
+async function setPersonalityType(db, sessionId, type) {
+  await db.q('UPDATE destiny_sessions SET personality_type = ? WHERE session_id = ?', [type, sessionId]);
 }
 
 async function makeSummary(previous, messages) {
@@ -322,14 +365,7 @@ async function maybeSummarize(db, sessionId) {
     const total = Number(session.messageCount || 0);
     if (total - done < SUMMARY_EVERY_MESSAGES) break;
 
-    const r = await db
-      .collection('destiny_messages')
-      .where({ sessionId: sessionId })
-      .orderBy('createdAt', 'asc')
-      .skip(done)
-      .limit(100)
-      .get();
-    const batch = r.data || [];
+    const batch = await listMessages(db, sessionId, 100, done);
     if (!batch.length) break;
 
     const next = await makeSummary(summary, batch);
@@ -338,11 +374,10 @@ async function maybeSummarize(db, sessionId) {
 
     summary = next;
     done += batch.length;
-    await db.collection('destiny_sessions').doc(sessionId).update({
-      summary: summary,
-      summaryUpdatedAt: Date.now(),
-      summaryMessageCount: done
-    });
+    await db.q(
+      'UPDATE destiny_sessions SET summary = ?, summary_updated_at = ?, summary_message_count = ? WHERE session_id = ?',
+      [summary, Date.now(), done, sessionId]
+    );
     if (batch.length < 100) break;
     session = await getSessionById(db, sessionId);
     if (!session) break;
@@ -362,21 +397,17 @@ async function trimMessages(db, sessionId) {
   // 只删除已经被摘要覆盖的旧消息，避免丢失未总结的记忆
   if (covered < excess) return;
 
-  const r = await db
-    .collection('destiny_messages')
-    .where({ sessionId: sessionId })
-    .orderBy('createdAt', 'asc')
-    .limit(excess)
-    .get();
-  const docs = r.data || [];
-  for (let i = 0; i < docs.length; i++) {
-    await db.collection('destiny_messages').doc(docs[i]._id).remove();
-  }
-  if (docs.length) {
-    await db.collection('destiny_sessions').doc(sessionId).update({
-      messageCount: db.command.inc(-docs.length),
-      summaryMessageCount: db.command.inc(-docs.length)
-    });
+  // 一条 SQL 删掉最旧的 excess 条，比逐条 remove 少很多次往返
+  const del = await db.q(
+    'DELETE FROM destiny_messages WHERE id IN (SELECT id FROM destiny_messages WHERE session_id = ? ORDER BY created_at ASC, id ASC LIMIT ?)',
+    [sessionId, excess]
+  );
+  const removed = del.meta && del.meta.changes ? del.meta.changes : 0;
+  if (removed) {
+    await db.q(
+      'UPDATE destiny_sessions SET message_count = message_count - ?, summary_message_count = summary_message_count - ? WHERE session_id = ?',
+      [removed, removed, sessionId]
+    );
   }
 }
 
@@ -683,9 +714,7 @@ async function handleChat(body) {
       text = observation + '\n\n' + text;
       if (db && session) {
         try {
-          await db.collection('destiny_sessions').doc(session._id).update({
-            personalityType: personality.type
-          });
+          await setPersonalityType(db, session._id, personality.type);
           session.personalityType = personality.type;
         } catch (e) {
           console.error('[chat] save personality type failed:', e && e.message);
@@ -728,18 +757,7 @@ async function handleHistory(body) {
     if (!session) {
       return reply(200, { ok: true, messages: [], sessionId: null, persistent: true });
     }
-    const r = await db
-      .collection('destiny_messages')
-      .where({ sessionId: session._id })
-      .orderBy('createdAt', 'desc')
-      .limit(CHAT_RETAIN)
-      .get();
-    const messages = (r.data || [])
-      .slice()
-      .reverse()
-      .map(function (m) {
-        return { role: m.role, content: m.content };
-      });
+    const messages = await recentMessages(db, session._id, CHAT_RETAIN);
     return reply(200, {
       ok: true,
       sessionId: session._id,
@@ -822,7 +840,7 @@ async function handleHealth() {
     llm: MOCK_LLM ? 'mock' : 'direct-rest',
     model: MOCK_LLM ? 'mock' : ZHIPU_MODEL,
     runtime: 'edgeone-cloud-function-node20',
-    db: db ? 'cloudbase-nosql' : 'disabled',
+    db: db ? 'cloudflare-d1' : 'disabled',
     time: new Date().toISOString()
   });
 }
