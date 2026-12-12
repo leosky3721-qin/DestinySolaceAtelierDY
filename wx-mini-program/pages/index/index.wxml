@@ -1,0 +1,557 @@
+<view class="app app-{{screen}}">
+
+  <!-- 除首页外统一使用同一张背景图，整屏铺满，内容浮在纸面上 -->
+  <view wx:if="{{screen !== 'home'}}" class="page-poster-wrap">
+    <image class="page-poster" src="/assets/images/lobby-bg.jpg" mode="widthFix"/>
+    <!-- 右上角宫灯：挂绳为轴摆动，光晕随机明暗，节奏每次启动都不同 -->
+    <view class="lantern" style="animation-duration: {{lanternSwayDur}}; animation-delay: {{lanternSwayDelay}};">
+      <view class="lantern-glow" style="animation-duration: {{lanternGlowDur}}; animation-delay: {{lanternGlowDelay}};"></view>
+      <view class="lantern-body" style="animation-duration: {{lanternBodyDur}}; animation-delay: {{lanternBodyDelay}};"></view>
+    </view>
+  </view>
+
+  <!-- 店门：整张店面海报铺满，图内已含角花、招牌店面与前景 -->
+  <view wx:if="{{screen === 'home'}}" class="screen home">
+    <!-- 海报按宽度铺满并顶部对齐，图下方空白处叠按钮 -->
+    <view class="home-poster-wrap">
+      <image class="home-poster" src="/assets/images/home-poster.jpg" mode="widthFix"/>
+      <!-- 门洞里的灯：位图里的灯笼已修掉，这里用 SVG 叠在原来的位置；外摆 + 慢阵风两层 -->
+      <view class="lantern home-lantern" style="animation-duration: {{doorSwayDur}}; animation-delay: {{doorSwayDelay}};">
+        <view class="home-lantern-pivot" style="animation-duration: {{doorGustDur}}; animation-delay: {{doorGustDelay}};">
+          <view class="lantern-glow" style="animation-duration: {{lanternGlowDur}}; animation-delay: {{lanternGlowDelay}};"></view>
+          <view class="lantern-body" style="animation-duration: {{lanternBodyDur}}; animation-delay: {{lanternBodyDelay}};"></view>
+        </view>
+      </view>
+    </view>
+
+    <view class="home-brand">心灵解忧馆</view>
+    <view class="home-sub">以温柔为药，解心上之忧</view>
+
+    <view class="home-bottom">
+      <view class="btn btn-primary df-btn home-enter" hover-class="btn-pressed" bindtap="enterLobby">推门进店</view>
+      <view class="disclaimer home-disclaimer">{{disclaimer}}</view>
+    </view>
+  </view>
+
+  <view wx:elif="{{screen === 'lobby'}}" class="screen lobby">
+    <view class="lobby-head">
+      <view class="avatar-lg">店</view>
+      <view class="lobby-who">
+        <view class="lobby-name">店主 · 守灯人</view>
+        <view class="lobby-status">正在等你开口</view>
+      </view>
+    </view>
+
+    <view class="greeting-card">
+      <text class="greeting-text">{{lobbyGreeting}}</text>
+    </view>
+
+    <view class="entry" hover-class="entry-pressed" bindtap="goChat">
+      <view class="entry-icon entry-chat">聊</view>
+      <view class="entry-body">
+        <view class="entry-title">聊聊天</view>
+        <view class="entry-desc">说说今天，店主听着</view>
+      </view>
+      <view class="entry-arrow">›</view>
+    </view>
+
+    <view class="entry" hover-class="entry-pressed" bindtap="goModes">
+      <view class="entry-icon entry-quiz">测</view>
+      <view class="entry-body">
+        <view class="entry-title">国风MBTI</view>
+        <view class="entry-desc">12 / 93 / 120 题，选一个深度</view>
+      </view>
+      <view class="entry-arrow">›</view>
+    </view>
+
+    <view class="entry" hover-class="entry-pressed" bindtap="goBigFive">
+      <view class="entry-icon entry-five">五</view>
+      <view class="entry-body">
+        <view class="entry-title">大五人格</view>
+        <view class="entry-desc">{{bfEntryDesc}}</view>
+      </view>
+      <view class="entry-arrow">›</view>
+    </view>
+
+    <view class="entry" hover-class="entry-pressed" bindtap="goLetter">
+      <view class="entry-icon entry-letter">笺</view>
+      <view class="entry-body">
+        <view class="entry-title">心事寄笺</view>
+        <view class="entry-desc">把难开口的事写下来，投入信箱</view>
+      </view>
+      <view class="entry-arrow">›</view>
+    </view>
+
+    <view class="lobby-hint">想聊就聊，想写就写，不想说也能坐一会儿</view>
+
+    <view class="lobby-bottom">
+      <view class="btn btn-ghost" hover-class="btn-pressed" bindtap="backHome">回店门</view>
+    </view>
+  </view>
+
+  <view wx:elif="{{screen === 'modes'}}" class="screen modes">
+    <view class="modes-head">
+      <view class="modes-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
+      <view class="modes-title">选择测试版本</view>
+    </view>
+    <view class="modes-hint">题越多，看得越细；不确定就先从快速版开始</view>
+
+    <view
+      wx:for="{{modes}}"
+      wx:key="index"
+      class="mode-card"
+      hover-class="mode-pressed"
+      data-mode="{{item.key}}"
+      bindtap="startQuiz"
+    >
+      <view class="mode-top">
+        <view class="mode-name">{{item.name}}</view>
+        <view class="mode-count">{{item.count}} 题</view>
+      </view>
+      <view class="mode-hint">{{item.hint}}</view>
+      <view wx:if="{{item.last}}" class="mode-last">{{item.last}}</view>
+      <view wx:if="{{item.saved}}" class="mode-view" hover-class="mode-view-pressed" data-mode="{{item.key}}" catchtap="viewSaved">查看上次结果 ›</view>
+    </view>
+
+    <view class="disclaimer modes-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'chat'}}" class="screen chat-screen">
+    <view class="chat-head">
+      <view class="chat-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
+      <view class="chat-title">与店主聊天</view>
+    </view>
+    <view class="chat-meta">已保留 {{messages.length}} 条 · 最多 {{chatRetain}} 条 · 上滑回看</view>
+
+    <scroll-view
+      class="chat-list"
+      scroll-y
+      scroll-with-animation
+      scroll-into-view="{{scrollIntoView}}"
+      lower-threshold="60"
+      bindscroll="onChatScroll"
+      bindscrolltolower="onChatBottom"
+    >
+      <block wx:for="{{messages}}" wx:key="index">
+        <view wx:if="{{item.role === 'system'}}" class="msg-row sys">
+          <text class="sys-text">{{item.content}}</text>
+        </view>
+        <view wx:else class="msg-row {{item.role === 'user' ? 'me' : 'them'}}">
+          <view class="bubble {{item.role === 'user' ? 'bubble-me' : 'bubble-them'}}">
+            <text class="msg-text">{{item.content}}</text>
+          </view>
+        </view>
+      </block>
+
+      <view wx:if="{{busy}}" class="msg-row them">
+        <view class="bubble bubble-them typing">
+          <text>店主在想</text>
+          <text class="dot dot1">·</text>
+          <text class="dot dot2">·</text>
+          <text class="dot dot3">·</text>
+        </view>
+      </view>
+
+      <view id="msg-bottom" class="list-bottom"></view>
+    </scroll-view>
+
+    <view wx:if="{{chatAway}}" class="latest-btn" hover-class="plain-pressed" bindtap="scrollLatest">↓ 最新</view>
+
+    <view class="quick-row">
+      <view
+        wx:for="{{quickChat}}"
+        wx:key="index"
+        class="chip"
+        hover-class="chip-pressed"
+        data-text="{{item}}"
+        bindtap="onQuickChat"
+      >{{item}}</view>
+    </view>
+
+    <view class="input-bar">
+      <input
+        class="chat-input"
+        value="{{chatDraft}}"
+        placeholder="和店主说点什么…"
+        placeholder-class="input-ph"
+        maxlength="60"
+        confirm-type="send"
+        confirm-hold="{{false}}"
+        cursor-spacing="24"
+        focus="{{inputFocus}}"
+        bindinput="onChatInput"
+        bindconfirm="onChatConfirm"
+        bindblur="onInputBlur"
+      />
+      <view class="btn send-btn {{busy ? 'send-disabled' : ''}}" hover-class="btn-pressed" bindtap="onSendTap">发送</view>
+    </view>
+
+    <view class="chat-disclaimer">{{disclaimerShort}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'quiz'}}" class="screen quiz">
+    <view class="quiz-head">
+      <view class="quiz-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
+      <view class="quiz-title">{{quizModeName || '国风MBTI'}}</view>
+    </view>
+
+    <view class="quiz-meta">
+      <text>第 {{quizStep}} / {{quizTotal}} 题</text>
+      <text class="muted">跟着第一反应选就好</text>
+    </view>
+    <view class="progress">
+      <view class="progress-inner" style="width: {{quizPct}};"></view>
+    </view>
+
+    <view class="q-card">
+      <view class="q-text">{{question.text}}</view>
+      <view class="q-hint">不用想太久，选更接近你的那个</view>
+    </view>
+
+    <view class="opt" hover-class="opt-pressed" bindtap="answerA">
+      <view class="opt-badge a">A</view>
+      <text class="opt-label">{{question.a.label}}</text>
+    </view>
+    <view class="opt" hover-class="opt-pressed" bindtap="answerB">
+      <view class="opt-badge b">B</view>
+      <text class="opt-label">{{question.b.label}}</text>
+    </view>
+
+    <view class="quiz-foot">
+      <view wx:if="{{quizIndex > 0}}" class="quiz-prev" hover-class="plain-pressed" bindtap="prevQuestion">‹ 上一题</view>
+      <view wx:else class="quiz-prev placeholder"></view>
+      <view class="quiz-answered">已答 {{quizAnswered}} 题</view>
+    </view>
+
+    <view class="disclaimer quiz-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'result'}}" class="screen result">
+    <view class="result-eyebrow">你的人格类型</view>
+    <view class="result-type">{{resultType}}</view>
+    <view class="result-name">{{resultTypeName}}</view>
+    <view wx:if="{{resultAlias}}" class="result-alias">{{resultAlias}}</view>
+    <view class="result-sub">{{resultModeName}} · 用时 {{resultDuration}}</view>
+    <view wx:if="{{resultSavedText}}" class="result-saved">{{resultSavedText}}</view>
+
+    <view class="dims">
+      <view wx:for="{{resultDims}}" wx:key="index" class="dim">
+        <view class="dim-labels">
+          <text class="dim-label {{item.chosen === item.left ? 'on' : ''}}">{{item.left}} {{item.leftName}}</text>
+          <text class="dim-label {{item.chosen === item.right ? 'on' : ''}}">{{item.right}} {{item.rightName}}</text>
+        </view>
+        <view class="dim-bar-row">
+          <text class="dim-pct">{{item.leftPct}}%</text>
+          <view class="dim-track">
+            <view
+              class="dim-fill"
+              style="width: {{item.leftPct}}%; background: {{item.chosen === item.left ? '#C46A3F' : '#B78A2E'}};"
+            ></view>
+          </view>
+          <text class="dim-pct">{{item.rightPct}}%</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="result-section-title">{{resultSectionTitle}}</view>
+
+    <scroll-view class="result-text-wrap" scroll-y>
+      <view wx:if="{{resultPage === resultPageCount - 1 && resultFn.length}}" class="fn-chips">
+        <block wx:for="{{resultFn}}" wx:key="key">
+          <view wx:if="{{index < 3}}" class="fn-chip">{{item.key}} {{item.level}}</view>
+        </block>
+      </view>
+      <text class="result-text">{{resultPageText}}</text>
+    </scroll-view>
+
+    <view wx:if="{{resultPageCount > 1}}" class="pager">
+      <view class="pager-btn {{resultPage === 0 ? 'hidden' : ''}}" hover-class="plain-pressed" bindtap="prevResultPage">‹ 上一页</view>
+      <view class="pager-info">第 {{resultPage + 1}} / {{resultPageCount}} 页</view>
+      <view class="pager-btn {{resultPage === resultPageCount - 1 ? 'hidden' : ''}}" hover-class="plain-pressed" bindtap="nextResultPage">下一页 ›</view>
+    </view>
+
+    <view class="result-actions">
+      <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryQuiz">再测一次</view>
+      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backLobby">回大堂</view>
+    </view>
+
+    <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'letter'}}" class="screen letter-screen">
+    <view class="letter-head">
+      <view class="letter-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
+      <view class="letter-title">心事寄笺</view>
+    </view>
+    <view class="letter-sub">难以启齿之事，可寄于此笺</view>
+
+    <view class="letter-paper">
+      <view class="letter-paper-title">我想倾诉的事</view>
+      <textarea
+        class="letter-input"
+        value="{{letterDraft}}"
+        placeholder="此处可写心事，不必成章，亦不必有理……"
+        placeholder-class="letter-ph"
+        maxlength="300"
+        cursor-spacing="36"
+        adjust-position="{{true}}"
+        bindinput="onLetterInput"
+      />
+      <view class="letter-tags">
+        <view
+          wx:for="{{letterTags}}"
+          wx:key="*this"
+          class="letter-tag {{letterTag === index ? 'on' : ''}}"
+          data-index="{{index}}"
+          bindtap="selectLetterTag"
+        >{{item}}</view>
+      </view>
+    </view>
+
+    <view class="letter-send" hover-class="btn-pressed" bindtap="submitLetter">投入信箱</view>
+    <view class="letter-note">信只留在本机；和店主聊天时，最近几封会一并带上</view>
+    <view class="disclaimer letter-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'letterSent'}}" class="screen letter-sent">
+    <view class="letter-sent-mark">信</view>
+    <view class="letter-sent-title">信已投入信箱</view>
+    <view class="letter-sent-text">关于「{{letterSentTag}}」的心事，已经替你收好。写出来，本身就是一种安放。</view>
+    <view class="letter-sent-note">这封信留在本机；和店主聊天时，最近几封会一并带上。</view>
+
+    <view class="letter-sent-actions">
+      <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryLetter">再写一封</view>
+      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backLobby">回大堂</view>
+    </view>
+
+    <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'bigfiveHub'}}" class="screen modes">
+    <view class="modes-head">
+      <view class="modes-back" hover-class="plain-pressed" bindtap="backLobby">‹</view>
+      <view class="modes-title">选择大五版本</view>
+    </view>
+    <view class="modes-hint">现代版看五个维度，国风版按生辰定日主</view>
+
+    <view
+      wx:for="{{bfHubCards}}"
+      wx:key="key"
+      class="mode-card"
+      hover-class="mode-pressed"
+      data-key="{{item.key}}"
+      bindtap="openBfHubCard"
+    >
+      <view class="mode-top">
+        <view class="mode-name">{{item.name}}</view>
+        <view class="mode-count">{{item.tag}}</view>
+      </view>
+      <view class="mode-hint">{{item.hint}}</view>
+      <view class="mode-last">{{item.last}}</view>
+      <view wx:if="{{item.saved}}" class="mode-view" hover-class="mode-view-pressed" data-key="{{item.key}}" catchtap="viewBfHubSaved">查看上次结果 ›</view>
+    </view>
+
+    <view class="disclaimer modes-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'guofeng'}}" class="screen guofeng">
+    <view class="modes-head">
+      <view class="modes-back" hover-class="plain-pressed" bindtap="backBfHub">‹</view>
+      <view class="modes-title">国风版大五人格</view>
+    </view>
+    <view class="modes-hint">填写出生年月日，日主由此而定；时辰可不填</view>
+
+    <view class="gf-form">
+      <view class="gf-row">
+        <text class="gf-label">出生日期</text>
+        <picker mode="date" value="{{gfDate}}" start="1920-01-01" end="{{gfToday}}" bindchange="onGfDate">
+          <view class="gf-picker">{{gfDateText}}</view>
+        </picker>
+      </view>
+      <view class="gf-row">
+        <text class="gf-label">出生时辰</text>
+        <picker mode="selector" range="{{gfHourOptions}}" value="{{gfHourIndex}}" bindchange="onGfHour">
+          <view class="gf-picker">{{gfHourOptions[gfHourIndex]}}</view>
+        </picker>
+      </view>
+      <view class="gf-note">日主按干支历的「日」来算，用来描述性格底色，不涉及任何命运预测。</view>
+    </view>
+
+    <view class="btn btn-primary gf-start" hover-class="btn-pressed" bindtap="startGuofeng">开始推演日主</view>
+
+    <view class="disclaimer modes-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'guofengQuiz'}}" class="screen quiz">
+    <view class="quiz-head">
+      <view class="quiz-back" hover-class="plain-pressed" bindtap="backBfHub">‹</view>
+      <view class="quiz-title">国风·日主小测</view>
+    </view>
+
+    <view class="quiz-meta">
+      <text>第 {{gfStep}} / {{gfTotal}} 题</text>
+      <text class="muted">跟着第一反应选就好</text>
+    </view>
+    <view class="progress">
+      <view class="progress-inner" style="width: {{gfPct}};"></view>
+    </view>
+
+    <view class="q-card bf-q-card">
+      <view class="q-text">{{gfQuestion.text}}</view>
+      <view class="q-hint">按平时的样子选，结果会生成金木水火土五维条形图</view>
+    </view>
+
+    <view
+      wx:for="{{gfOptions}}"
+      wx:key="value"
+      class="bf-opt"
+      hover-class="opt-pressed"
+      data-value="{{item.value}}"
+      bindtap="answerGuofeng"
+    >
+      <view class="bf-scale">
+        <text wx:for="{{gfScale}}" wx:for-item="dot" wx:key="*this" class="bf-scale-dot {{dot <= item.value ? 'on' : ''}}">★</text>
+      </view>
+      <text class="bf-opt-label">{{item.label}}</text>
+    </view>
+
+    <view class="quiz-foot">
+      <view wx:if="{{gfIndex > 0}}" class="quiz-prev" hover-class="plain-pressed" bindtap="prevGuofeng">‹ 上一题</view>
+      <view wx:else class="quiz-prev placeholder"></view>
+      <view class="quiz-answered">已答 {{gfAnswered}} 题</view>
+    </view>
+
+    <view class="disclaimer quiz-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'guofengResult'}}" class="screen gf-result">
+    <view class="gf-eyebrow">你的国风人格</view>
+    <view class="gf-name">{{gfName}}</view>
+    <view class="gf-sub">{{gfSub}}</view>
+    <view class="gf-birth">生辰：{{gfBirthText}} · 用时 {{gfDuration}}</view>
+    <view wx:if="{{gfSavedText}}" class="gf-saved">{{gfSavedText}}</view>
+
+    <view class="gf-chips">
+      <view wx:for="{{gfKeywords}}" wx:key="*this" class="gf-chip">{{item}}</view>
+    </view>
+
+    <view class="bf-canvas-wrap">
+      <canvas type="2d" id="gfRadar" class="bf-radar"></canvas>
+    </view>
+
+    <view class="bf-dims gf-dims">
+      <view wx:for="{{gfDims}}" wx:key="key" class="bf-dim">
+        <view class="bf-dim-head">
+          <text class="bf-dim-name">五行 · {{item.name}}</text>
+          <text class="bf-level lv-{{item.levelKey}}">{{item.level}}</text>
+          <text class="bf-dim-score">{{item.pct}}%</text>
+        </view>
+        <view class="bf-track">
+          <view class="bf-fill fill-{{item.levelKey}}" style="width: {{item.pct}}%;"></view>
+        </view>
+        <view class="bf-dim-desc">{{item.desc}}</view>
+      </view>
+    </view>
+
+    <view class="gf-card">
+      <view class="gf-card-title">本相</view>
+      <view class="gf-card-text">{{gfCore}}</view>
+    </view>
+    <view class="gf-card">
+      <view class="gf-card-title">所长</view>
+      <view class="gf-card-text">{{gfStrength}}</view>
+    </view>
+    <view class="gf-card">
+      <view class="gf-card-title">需留意</view>
+      <view class="gf-card-text">{{gfWatch}}</view>
+    </view>
+    <view class="gf-card gf-card-accent">
+      <view class="gf-card-title">一句建议</view>
+      <view class="gf-card-text">{{gfAdvice}}</view>
+    </view>
+
+    <view class="result-actions gf-actions">
+      <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryGuofeng">再测一次</view>
+      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backLobby">回大堂</view>
+    </view>
+
+    <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'bigfive'}}" class="screen bf-quiz">
+    <view class="quiz-head">
+      <view class="quiz-back" hover-class="plain-pressed" bindtap="backBfHub">‹</view>
+      <view class="quiz-title">大五人格</view>
+    </view>
+
+    <view class="quiz-meta">
+      <text>第 {{bfStep}} / {{bfTotal}} 题</text>
+      <text class="muted">按平时的样子选</text>
+    </view>
+    <view class="progress">
+      <view class="progress-inner" style="width: {{bfPct}};"></view>
+    </view>
+
+    <view class="q-card bf-q-card">
+      <view class="q-text">{{bfQuestion.text}}</view>
+      <view class="q-hint">没有对错，选更接近你日常状态的那个</view>
+    </view>
+
+    <view
+      wx:for="{{bfOptions}}"
+      wx:key="value"
+      class="bf-opt"
+      hover-class="opt-pressed"
+      data-value="{{item.value}}"
+      bindtap="answerBigFive"
+    >
+      <view class="bf-scale">
+        <text wx:for="{{bfScale}}" wx:for-item="dot" wx:key="*this" class="bf-scale-dot {{dot <= item.value ? 'on' : ''}}">★</text>
+      </view>
+      <text class="bf-opt-label">{{item.label}}</text>
+    </view>
+
+    <view class="quiz-foot">
+      <view wx:if="{{bfIndex > 0}}" class="quiz-prev" hover-class="plain-pressed" bindtap="prevBigFive">‹ 上一题</view>
+      <view wx:else class="quiz-prev placeholder"></view>
+      <view class="quiz-answered">已答 {{bfAnswered}} 题</view>
+    </view>
+
+    <view class="disclaimer quiz-disclaimer">{{disclaimer}}</view>
+  </view>
+
+  <view wx:elif="{{screen === 'bigfiveResult'}}" class="screen bf-result">
+    <view class="bf-eyebrow">你的五维性格底色</view>
+    <view class="bf-title">{{bfTop}}</view>
+    <view class="bf-sub">大五人格 · 用时 {{bfDuration}}</view>
+    <view wx:if="{{bfSavedText}}" class="bf-saved">{{bfSavedText}}</view>
+
+    <view class="bf-canvas-wrap">
+      <canvas type="2d" id="bfRadar" class="bf-radar"></canvas>
+    </view>
+
+    <view class="bf-dims">
+      <view wx:for="{{bfDims}}" wx:key="key" class="bf-dim">
+        <view class="bf-dim-head">
+          <text class="bf-dim-name">{{item.name}}</text>
+          <text class="bf-level lv-{{item.levelKey}}">{{item.level}}</text>
+          <text class="bf-dim-score">{{item.pct}}%</text>
+        </view>
+        <view class="bf-track">
+          <view class="bf-fill fill-{{item.levelKey}}" style="width: {{item.pct}}%;"></view>
+        </view>
+        <view class="bf-dim-desc">{{item.desc}}</view>
+      </view>
+    </view>
+
+    <view class="bf-summary">{{bfSummary}}</view>
+
+    <view class="result-actions bf-actions">
+      <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryBigFive">再测一次</view>
+      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backLobby">回大堂</view>
+    </view>
+
+    <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
+  </view>
+
+</view>

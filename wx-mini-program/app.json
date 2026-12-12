@@ -1,0 +1,14 @@
+{
+  "pages": [
+    "pages/index/index"
+  ],
+  "window": {
+    "backgroundTextStyle": "dark",
+    "navigationStyle": "default",
+    "navigationBarBackgroundColor": "#FBF4EA",
+    "navigationBarTitleText": "心灵解忧馆",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#FBF4EA"
+  },
+  "sitemapLocation": "sitemap.json"
+}

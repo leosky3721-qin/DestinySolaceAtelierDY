@@ -1,0 +1,12 @@
+{
+  "name": "wx-mini-program",
+  "version": "1.0.0",
+  "description": "心灵解忧馆 · 微信小程序版",
+  "keywords": [],
+  "author": "",
+  "license": "",
+  "devDependencies": {
+    "miniprogram-api-typings": "latest",
+    "typescript": "latest"
+  }
+}

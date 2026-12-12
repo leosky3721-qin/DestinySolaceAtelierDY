@@ -1,0 +1,25 @@
+{
+  "description": "心灵解忧馆 · 微信小游戏",
+  "compileType": "game",
+  "libVersion": "3.18.2",
+  "appid": "wx4899c6058e453650",
+  "projectname": "心灵解忧馆小游戏",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "newFeature": true,
+    "autoCompile": true,
+    "compileHotReLoad": true,
+    "ignoreUploadUnusedFiles": true,
+    "uploadWithSourceMap": true
+  },
+  "packOptions": {
+    "ignore": [],
+    "include": []
+  },
+  "simulatorPluginLibVersion": {},
+  "editorSetting": {}
+}

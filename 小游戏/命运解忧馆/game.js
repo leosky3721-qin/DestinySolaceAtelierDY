@@ -1,4 +1,4 @@
-// 《心灵解忧店》v3.8.2 · 单人叙事版（小游戏 canvas 版）
+// 《心灵解忧馆》v3.8.2 · 单人叙事版（小游戏 canvas 版）
 // 玩家是客人；店主由云端 LLM 扮演；「国风MBTI」分 12 / 93 / 120 题三个版本，
 // 「大五人格」是独立入口，分现代版（五维雷达图）与国风版（十天干日主）两种。
 // 合规：只描述当下性格与情绪模式，不做命运、吉凶、未来预测，也不呈现排盘形态。
@@ -825,7 +825,7 @@ function drawHome() {
 
   // 标题落在海报上方留白处，与小程序首页一致
   const titleY = Math.round(VW * 0.47);
-  text('心灵解忧店', VW / 2, titleY, {
+  text('心灵解忧馆', VW / 2, titleY, {
     size: 30,
     color: C.ink,
     weight: 'bold',
@@ -3049,4 +3049,4 @@ if (tt.onShow) {
 }
 
 draw();
-console.log('[心灵解忧店] v3.8.2 启动，接口 ' + CFG.API_BASE);
+console.log('[心灵解忧馆] v3.8.2 启动，接口 ' + CFG.API_BASE);
