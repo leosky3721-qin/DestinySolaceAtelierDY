@@ -1687,10 +1687,10 @@ function drawLetterSent() {
       draw();
     }
   });
-  button('回店门', 24 + bw + 12, VH - 104, bw, 48, {
+  button('回大堂', 24 + bw + 12, VH - 104, bw, 48, {
     size: 13.5,
     onTap: function () {
-      state.screen = 'home';
+      state.screen = 'lobby';
       draw();
     }
   });
@@ -2166,10 +2166,10 @@ function drawQuizResult() {
       launchQuiz(state.quiz.mode);
     }
   });
-  button('回店门', 24 + bw + 12, VH - 92, bw, 46, {
+  button('回大堂', 24 + bw + 12, VH - 92, bw, 46, {
     size: 13.5,
     onTap: function () {
-      state.screen = 'home';
+      state.screen = 'lobby';
       draw();
     }
   });
@@ -2451,10 +2451,10 @@ function drawBigFiveResult() {
       launchBigFive();
     }
   });
-  button('回店门', 24 + bw + 12, VH - 92, bw, 46, {
+  button('回大堂', 24 + bw + 12, VH - 92, bw, 46, {
     size: 13.5,
     onTap: function () {
-      state.screen = 'home';
+      state.screen = 'lobby';
       draw();
     }
   });
@@ -2936,10 +2936,10 @@ function drawGuofengResult() {
       launchGuofengForm();
     }
   });
-  button('回店门', 24 + bw + 12, VH - 92, bw, 46, {
+  button('回大堂', 24 + bw + 12, VH - 92, bw, 46, {
     size: 13.5,
     onTap: function () {
-      state.screen = 'home';
+      state.screen = 'lobby';
       draw();
     }
   });

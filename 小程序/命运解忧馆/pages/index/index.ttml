@@ -110,7 +110,7 @@
       </view>
       <view class="mode-hint">{{item.hint}}</view>
       <view tt:if="{{item.last}}" class="mode-last">{{item.last}}</view>
-      <view tt:if="{{item.saved}}" class="mode-view" data-mode="{{item.key}}" catchtap="viewSaved">查看上次结果 ›</view>
+      <view tt:if="{{item.saved}}" class="mode-view" hover-class="mode-view-pressed" data-mode="{{item.key}}" catchtap="viewSaved">查看上次结果 ›</view>
     </view>
 
     <view class="disclaimer modes-disclaimer">{{disclaimer}}</view>
@@ -272,7 +272,7 @@
 
     <view class="result-actions">
       <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryQuiz">再测一次</view>
-      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backHome">回店门</view>
+      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backLobby">回大堂</view>
     </view>
 
     <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
@@ -321,7 +321,7 @@
 
     <view class="letter-sent-actions">
       <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryLetter">再写一封</view>
-      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backHome">回店门</view>
+      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backLobby">回大堂</view>
     </view>
 
     <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
@@ -348,7 +348,7 @@
       </view>
       <view class="mode-hint">{{item.hint}}</view>
       <view class="mode-last">{{item.last}}</view>
-      <view tt:if="{{item.saved}}" class="mode-view" data-key="{{item.key}}" catchtap="viewBfHubSaved">查看上次结果 ›</view>
+      <view tt:if="{{item.saved}}" class="mode-view" hover-class="mode-view-pressed" data-key="{{item.key}}" catchtap="viewBfHubSaved">查看上次结果 ›</view>
     </view>
 
     <view class="disclaimer modes-disclaimer">{{disclaimer}}</view>
@@ -472,7 +472,7 @@
 
     <view class="result-actions gf-actions">
       <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryGuofeng">再测一次</view>
-      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backHome">回店门</view>
+      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backLobby">回大堂</view>
     </view>
 
     <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
@@ -548,7 +548,7 @@
 
     <view class="result-actions bf-actions">
       <view class="btn btn-primary half" hover-class="btn-pressed" bindtap="retryBigFive">再测一次</view>
-      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backHome">回店门</view>
+      <view class="btn btn-ghost half" hover-class="btn-pressed" bindtap="backLobby">回大堂</view>
     </view>
 
     <view class="disclaimer result-disclaimer">{{disclaimer}}</view>
