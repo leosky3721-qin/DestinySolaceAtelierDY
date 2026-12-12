@@ -6,6 +6,6 @@
 // Key 在云函数环境变量里，客户端只拿到这个 https 地址。
 // 上线前需在抖音开放平台把该域名加入 request 合法域名。
 module.exports = {
-  API_BASE: 'https://api.globetokyo.dpdns.org',
+  API_BASE: 'https://destiny.globetokyo.dpdns.org',
   TIMEOUT: 25000
 };

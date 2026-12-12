@@ -5,5 +5,5 @@
 // 小程序与小游戏共用同一份后端与同一个域名。
 // Key 在云函数环境变量里，客户端只拿到这个 https 地址。
 // 上线前需在抖音开放平台把该域名加入 request 合法域名。
-export const API_BASE = 'https://api.globetokyo.dpdns.org';
+export const API_BASE = 'https://destiny.globetokyo.dpdns.org';
 export const TIMEOUT = 25000;
